@@ -42,7 +42,6 @@ import {
   type AssessmentSectionView,
   type AssessmentStage,
   type DelegateQuestionView,
-  type KnowledgeFeedback,
   type MyAssessment,
   type PairedResults,
   type QuestionOption,
@@ -2064,15 +2063,6 @@ export function assessmentRouter({
   // opens by itself at its opening time).
   const windowState = stageWindowState;
 
-  function feedbackFor(
-    question: AssessmentQuestionView,
-    answer: { correct: boolean | null },
-  ): KnowledgeFeedback | null {
-    // Right or wrong only (2026-11-10): the correct answer itself is never sent to the delegate.
-    if (!question.isKnowledge || answer.correct === null) return null;
-    return { correct: answer.correct };
-  }
-
   /** The follow-up waves this delegate has been sent an invitation to. */
   async function invitedWaveIds(delegateId: string): Promise<Set<string>> {
     const rows = await prisma().assessmentInvitation.findMany({
@@ -2142,15 +2132,10 @@ export function assessmentRouter({
         });
         views.length = 0;
         views.push(...ordered);
-        const byId = new Map(views.map((q) => [q.id, q]));
+        // Whether a knowledge answer is right never reaches the delegate (2026-12-01): they may
+        // change it until its section is submitted, and afterwards see the section's mark alone.
         const answers: Record<string, unknown> = {};
-        const feedback: Record<string, KnowledgeFeedback> = {};
-        for (const a of response?.answers ?? []) {
-          answers[a.questionId] = a.value;
-          const question = byId.get(a.questionId);
-          const fb = question ? feedbackFor(question, a) : null;
-          if (fb) feedback[a.questionId] = fb;
-        }
+        for (const a of response?.answers ?? []) answers[a.questionId] = a.value;
         return {
           stage: s.stage,
           wave: s.wave,
@@ -2184,7 +2169,6 @@ export function assessmentRouter({
                 ),
               }
             : null,
-          feedback,
           canAnswer: state === 'open' && !response?.submittedAt,
           context: {
             references: context.references,
@@ -2364,7 +2348,7 @@ export function assessmentRouter({
             select: {
               id: true,
               submittedAt: true,
-              answers: { select: { questionId: true, value: true, correct: true } },
+              answers: { select: { questionId: true, value: true } },
               sections: { select: { sectionKey: true } },
             },
           },
@@ -2436,20 +2420,17 @@ export function assessmentRouter({
         correct: boolean | null;
         score: number | null;
       }> = [];
-      // Answers of a submitted section, and knowledge answers (their result was shown at once),
-      // are kept as stored; an attempt to change them is refused.
+      // Answers of a submitted section are kept as stored; an attempt to change them is refused.
+      // A knowledge answer may change like any other until then (2026-12-01).
       for (const [questionId, previous] of stored) {
         const question = byId.get(questionId);
         if (!question) continue;
-        const sectionLocked = locked.has(sectionKeyOf(question.sectionId));
-        const knowledgeLocked = question.isKnowledge && previous.correct !== null;
-        if (!sectionLocked && !knowledgeLocked) continue;
+        if (!locked.has(sectionKeyOf(question.sectionId))) continue;
         const incoming = answers[questionId];
         // Compared by meaning (2026-11-24): the stored JSON has its keys in another order.
         if (!isBlankAnswer(incoming) && !sameAnswer(incoming, previous.value)) {
-          problems[questionId] = sectionLocked
-            ? 'This section is already submitted; its answers cannot be changed.'
-            : 'You have already answered this question; it cannot be changed.';
+          problems[questionId] =
+            'This section is already submitted; its answers cannot be changed.';
         }
         const scored = answerScore(question, previous.value);
         kept.push({ questionId, value: previous.value as Prisma.InputJsonValue, ...scored });

@@ -894,8 +894,9 @@ export function QuestionBuilder({
               <p className="text-xs text-corp-muted">
                 Applies to the single-choice questions in this section. Rating scale: each option
                 carries a weight (for example Always 5 to Never 1) averaged in reports, with no
-                right answer. Knowledge: each question has one correct answer worth one point, shown
-                to delegates at once and locked.
+                right answer. Knowledge: each question has one correct answer worth one point.
+                Delegates can change their answer until they submit the section and are never told
+                which answers were right; they see their mark for the section.
               </p>
             </div>
             <div className="space-y-1">

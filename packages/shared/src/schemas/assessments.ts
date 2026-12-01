@@ -168,7 +168,8 @@ export type QuestionFieldsInput = z.input<typeof questionFieldsSchema>;
  * How the single-choice questions of a section are marked (decided 2026-10-30: marking belongs
  * to the section, not to each question). "scored": a rating scale, each option carries a
  * weight averaged in reports (shown to admins as "Rating scale").
- * "knowledge": each question has one correct answer worth one point, with instant feedback.
+ * "knowledge": each question has one correct answer worth one point; the delegate is never told
+ * which answers were right (2026-12-01).
  * Questions outside a section, or in an unmarked one, are plain choices.
  */
 export const sectionMarkings = ['none', 'scored', 'knowledge'] as const;
@@ -493,7 +494,7 @@ export const assessmentQuestionViewSchema = z.object({
   scale: ratingScaleSchema.nullable(),
   /** A text question's word limit (decision 2026-11-19); null means none. */
   maxWords: z.number().int().nullable().optional(),
-  /** A single-choice question with a correct answer: scored, with instant feedback. */
+  /** A single-choice question with a correct answer: scored, without telling the delegate. */
   isKnowledge: z.boolean(),
   /** Answers stored against this version; editing then creates a new version. */
   responseCount: z.number().int(),
@@ -519,7 +520,7 @@ export type AssessmentQuestionView = z.infer<typeof assessmentQuestionViewSchema
 export const isLockedQuestion = (q: { sourceQuestionKey: string | null; builtin: string | null }) =>
   Boolean(q.sourceQuestionKey || q.builtin);
 
-/** What delegates see: never the correct answers before they have answered. */
+/** What delegates see: never the correct answers. */
 export const delegateQuestionViewSchema = assessmentQuestionViewSchema.extend({
   options: z.array(questionOptionSchema.omit({ correct: true, score: true })).nullable(),
 });
@@ -892,15 +893,6 @@ export function describeAnswer(
 export const myAssessmentStatuses = ['upcoming', 'open', 'closed'] as const;
 
 /**
- * What a delegate learns about a knowledge answer: right or wrong, nothing more (decision
- * 2026-11-10: the correct answer is never shown, so the question can be asked again later).
- */
-export const knowledgeFeedbackSchema = z.object({
-  correct: z.boolean(),
-});
-export type KnowledgeFeedback = z.infer<typeof knowledgeFeedbackSchema>;
-
-/**
  * A deterministic shuffle: the same seed always gives the same order, so a knowledge section
  * asks its questions in a random order that stays put for one delegate across reloads
  * (decision 2026-11-10). A Fisher–Yates pass over a small seeded generator; no cryptography.
@@ -1016,8 +1008,6 @@ export const myAssessmentSchema = z.object({
       sectionMarks: z.record(z.string(), sectionMarkSchema),
     })
     .nullable(),
-  /** Right or wrong for every knowledge question the delegate has answered, by question id. */
-  feedback: z.record(z.uuid(), knowledgeFeedbackSchema),
   /** The delegate may save or submit now: open, inside the window, not yet submitted. */
   canAnswer: z.boolean(),
   /** What the built-in blocks show back: the pre-event reference answers and the plan status. */

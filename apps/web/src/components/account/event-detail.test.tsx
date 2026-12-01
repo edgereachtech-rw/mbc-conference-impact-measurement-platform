@@ -41,7 +41,6 @@ const form = (stage: string, wave: number, waveLabel: string, status: string) =>
   sections: [],
   questions: [],
   response: null,
-  feedback: {},
   canAnswer: status === 'open',
   context: { references: [], referenceAnswers: {}, planStatus: null, plan: null },
 });

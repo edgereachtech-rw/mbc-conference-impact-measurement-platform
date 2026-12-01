@@ -58,7 +58,6 @@ const open: MyAssessment = {
     question('t', { type: 'long_text', prompt: 'What do you want to learn?', required: false }),
   ] as MyAssessment['questions'],
   response: null,
-  feedback: {},
   canAnswer: true,
   context: noContext,
 };
@@ -72,11 +71,9 @@ const upcoming: MyAssessment = {
   sections: [],
   questions: [],
   response: null,
-  feedback: {},
   canAnswer: false,
   context: noContext,
 };
-const CORRECT = { correct: true };
 const scored: MyAssessment = {
   ...open,
   stage: 'follow_up',
@@ -177,11 +174,6 @@ function stub(assessments: MyAssessment[]) {
               // The stub marks the scored section s2 as the API would: 3 of 4 points.
               sectionMarks: keys.has('s2') ? { s2: { scored: 3, max: 4, percent: 75 } } : {},
             },
-            // The stub scores the knowledge question "k" (correct answer "b") like the API.
-            feedback:
-              typeof body.answers.k === 'string'
-                ? { k: { ...CORRECT, correct: body.answers.k === 'b' } }
-                : {},
           };
         });
         return new Response(JSON.stringify({ assessments: saved }), {
@@ -500,9 +492,9 @@ describe('AssessmentsPanel', () => {
     expect(within(card).queryByRole('button', { name: /Previous section/ })).toBeNull();
     await user.click(within(card).getByLabelText('Yes'));
     await user.click(within(card).getByRole('button', { name: 'Submit section' }));
-    // A knowledge section gets no "check your responses" line.
+    // A knowledge section says to check the answers too: they may change until now.
     const reviewTwo = await screen.findByRole('dialog', { name: 'Submit this section?' });
-    expect(reviewTwo.textContent).not.toMatch(/Check your responses below/);
+    expect(reviewTwo.textContent).toMatch(/Check your responses below/);
     await user.click(within(reviewTwo).getByRole('button', { name: 'Submit now' }));
     expect(puts(calls)[1]).toEqual({ answers: { a: true, d: true }, submitSection: 's2' });
     const all = await screen.findByRole('dialog', { name: 'All sections submitted' });
@@ -522,21 +514,22 @@ describe('AssessmentsPanel', () => {
     expect(within(card).queryByRole('button', { name: /Save draft|Submit/ })).toBeNull();
   });
 
-  it('saves a knowledge answer at once, shows the result and locks it, and handles exclusive and "Other" options', async () => {
+  it('lets a knowledge answer change until submission and never says right or wrong (2026-12-01), and handles exclusive and "Other" options', async () => {
     const calls = stub([scored]);
     const user = userEvent.setup();
     render(<Harness stage="follow_up" />);
     const card = await screen.findByRole('article', { name: 'Post-conference follow-up' });
-    expect(card.textContent).toMatch(/saved as soon as you choose it/);
 
     await user.click(within(card).getByLabelText('Enrol everyone'));
+    await user.click(within(card).getByRole('button', { name: 'Save draft' }));
     expect(puts(calls)[0]).toEqual({ answers: { k: 'a' } });
-    // Right or wrong only: the correct answer is never shown (2026-11-10).
-    const verdict = (await within(card).findByRole('status')).textContent ?? '';
-    expect(verdict).toMatch(/Not quite\./);
-    expect(verdict).not.toMatch(/Examine the gap/);
-    expect(within(card).getByLabelText('Enrol everyone')).toHaveProperty('disabled', true);
-    expect(within(card).getByLabelText(/Examine the gap/)).toHaveProperty('disabled', true);
+    expect((await within(card).findByRole('status')).textContent).toMatch(/Draft saved/);
+    expect(card.textContent).not.toMatch(/Correct|Not quite|cannot be changed/);
+    // Saved, and still open to change.
+    expect(within(card).getByLabelText('Enrol everyone')).toHaveProperty('disabled', false);
+    await user.click(within(card).getByLabelText('Examine the gap'));
+    expect(within(card).getByLabelText('Enrol everyone')).toHaveProperty('checked', false);
+    expect(within(card).getByLabelText('Examine the gap')).toHaveProperty('checked', true);
 
     // Exclusive options stand alone; "Other" needs its text before submitting.
     await user.click(within(card).getByLabelText('A transfer plan'));
@@ -552,7 +545,7 @@ describe('AssessmentsPanel', () => {
     expect(dialog.textContent).toMatch(/Other, please specify: A coaching log/);
     await user.click(within(dialog).getByRole('button', { name: 'Submit now' }));
     expect(puts(calls).at(-1)).toEqual({
-      answers: { k: 'a', m: { selected: ['other'], other: 'A coaching log' } },
+      answers: { k: 'b', m: { selected: ['other'], other: 'A coaching log' } },
       submitSection: 'general',
     });
   });

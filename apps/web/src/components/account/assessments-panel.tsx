@@ -26,12 +26,11 @@ import {
   commitmentStatuses,
   sectionKeyOf,
   type DelegateQuestionView,
-  type KnowledgeFeedback,
   type MyAssessment,
   type AssessmentStage,
   stageTitleOf,
 } from '@mbc/shared';
-import { AlertCircleIcon, CheckCircle2Icon, Loader2Icon, XCircleIcon } from 'lucide-react';
+import { AlertCircleIcon, Loader2Icon } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState } from 'react';
 
@@ -107,8 +106,8 @@ interface AssessmentsPanelProps {
  * listing its answers) and locks, the next section follows, and the stage counts as submitted
  * once every section is. Missing required answers are flagged in a highlighted banner and on the
  * questions themselves. A closed or submitted stage shows the answers read-only. A knowledge
- * question is saved the moment it is answered, shows whether the answer was right, and cannot be
- * changed afterwards. Everything is served and checked by the API for the signed-in delegate only.
+ * question is answered like any other (2026-12-01): it may change until its section is submitted,
+ * and whether it was right is never shown. Everything is served and checked by the API for the signed-in delegate only.
  */
 export function AssessmentsPanel({
   eventId,
@@ -188,7 +187,7 @@ function AssessmentCard({
       : stored;
   });
   const [problems, setProblems] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState<'draft' | 'submit' | 'check' | null>(null);
+  const [busy, setBusy] = useState<'draft' | 'submit' | null>(null);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   /** The highlighted message shown when a submission is attempted with required answers missing. */
   const [banner, setBanner] = useState<string | null>(null);
@@ -200,7 +199,6 @@ function AssessmentCard({
   const submittedKeys = new Set(assessment.response?.submittedSections ?? []);
   // The mark of each submitted marked section, by section key (2026-11-07).
   const sectionMarks = assessment.response?.sectionMarks ?? {};
-  const feedback = assessment.feedback ?? {};
   const tone =
     assessment.status === 'open'
       ? 'positive'
@@ -331,16 +329,12 @@ function AssessmentCard({
     );
   }
 
-  async function save(
-    body: { submitSection?: string },
-    mode: 'draft' | 'submit' | 'check',
-    current: Record<string, unknown> = answers,
-  ) {
+  async function save(body: { submitSection?: string }, mode: 'draft' | 'submit') {
     setBusy(mode);
     try {
       const result = await apiFetch<{ assessments: MyAssessment[] }>(
         `/me/events/${eventId}/assessments/${assessment.stage}?wave=${assessment.wave}`,
-        { method: 'PUT', body: JSON.stringify({ answers: askedAnswers(current), ...body }) },
+        { method: 'PUT', body: JSON.stringify({ answers: askedAnswers(answers), ...body }) },
       );
       onUpdated(result.assessments);
       const next = result.assessments.find((a) => a.stage === assessment.stage);
@@ -366,16 +360,6 @@ function AssessmentCard({
     } finally {
       setBusy(null);
     }
-  }
-
-  /** A knowledge answer is saved at once so the result can be shown and the answer kept. */
-  function answerKnowledge(questionId: string, value: string) {
-    const current = { ...answers, [questionId]: value };
-    setAnswers(current);
-    clearProblem(questionId);
-    setNotice(null);
-    setBanner(null);
-    void save({}, 'check', current);
   }
 
   function saveDraft() {
@@ -595,10 +579,7 @@ function AssessmentCard({
                             (isRecordedAfter && answers[q.id] === PREFER_NOT_TO_ANSWER)
                           }
                           problem={problems[q.id]}
-                          feedback={feedback[q.id]}
-                          checking={busy === 'check'}
                           onChange={(value) => setAnswer(q.id, value)}
-                          onKnowledgeChoice={(value) => answerKnowledge(q.id, value)}
                         />
                         {isRecordedAfter && canAnswer && !locked ? (
                           <label className="flex min-h-tap items-center gap-2 text-sm text-corp-ink">
@@ -688,10 +669,8 @@ function AssessmentCard({
                 : 'Submit your responses?'
           }
           description={
-            // A knowledge section gets no "check your responses" line (2026-11-07): the answers
-            // are what they are, and the line read as an invitation to second-guess them. A
-            // rating-scale section is not marked for the delegate (2026-11-08), so it keeps it.
-            review.done || reviewGroup.section?.marking === 'knowledge'
+            // A knowledge section says so too (2026-12-01): its answers may change until now.
+            review.done
               ? undefined
               : 'Check your responses below. Once submitted they cannot be changed.'
           }
@@ -815,19 +794,13 @@ function QuestionField({
   value,
   disabled,
   problem,
-  feedback,
-  checking,
   onChange,
-  onKnowledgeChoice,
 }: {
   question: DelegateQuestionView;
   value: unknown;
   disabled: boolean;
   problem?: string;
-  feedback?: KnowledgeFeedback;
-  checking: boolean;
   onChange: (value: unknown) => void;
-  onKnowledgeChoice: (value: string) => void;
 }) {
   const id = useId();
   const label = (
@@ -940,18 +913,11 @@ function QuestionField({
           : typeof value === 'string'
             ? value
             : '';
-      const knowledge = question.isKnowledge;
-      const locked = knowledge && Boolean(feedback);
       return (
         <fieldset className="space-y-2">
           <legend>
             {label}
             {help}
-            {knowledge && !locked ? (
-              <span className="mt-1 block text-xs italic text-corp-muted">
-                Your answer is saved as soon as you choose it and cannot be changed.
-              </span>
-            ) : null}
           </legend>
           {options.map((o) => (
             <label
@@ -963,10 +929,9 @@ function QuestionField({
                 name={id}
                 value={o.value}
                 checked={current === o.value}
-                disabled={disabled || locked}
+                disabled={disabled}
                 onChange={() => {
                   if (question.type === 'yes_no') onChange(o.value === 'true');
-                  else if (knowledge) onKnowledgeChoice(o.value);
                   else onChange(o.value);
                 }}
                 className="size-5 shrink-0 accent-corp-green"
@@ -974,28 +939,6 @@ function QuestionField({
               {o.label}
             </label>
           ))}
-          {knowledge && checking && !feedback ? (
-            <p className="flex items-center gap-1 text-xs text-corp-muted" role="status">
-              <Loader2Icon className="size-4 animate-spin" aria-hidden="true" /> Checking…
-            </p>
-          ) : null}
-          {feedback ? (
-            <p
-              role="status"
-              className={
-                feedback.correct
-                  ? 'flex items-start gap-1 text-sm font-semibold text-corp-green-text'
-                  : 'flex items-start gap-1 text-sm font-semibold text-brand-danger'
-              }
-            >
-              {feedback.correct ? (
-                <CheckCircle2Icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              ) : (
-                <XCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-              )}
-              <span>{feedback.correct ? 'Correct.' : 'Not quite.'}</span>
-            </p>
-          ) : null}
           {error}
         </fieldset>
       );

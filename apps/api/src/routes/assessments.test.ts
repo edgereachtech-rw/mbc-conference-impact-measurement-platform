@@ -458,14 +458,18 @@ describe.skipIf(!hasDatabase)('assessment questions and answers', () => {
     now = new Date('2026-11-07T10:00:00.000Z');
     const open = await call('get', me, undefined, cookies.delegate);
     const stage = open.body.assessments[0];
-    expect(stage).toMatchObject({ status: 'open', canAnswer: true, response: null, feedback: {} });
+    expect(stage).toMatchObject({ status: 'open', canAnswer: true, response: null });
     expect(stage.questions).toHaveLength(6);
-    const [role, confidence, learn, quizQ, toolsQ, scoredQ] = stage.questions as Array<{
+    const [role, confidence, learn, ...marked] = stage.questions as Array<{
       id: string;
       type: string;
       isKnowledge: boolean;
       options: Array<Record<string, unknown>> | null;
     }>;
+    // A knowledge section is asked in a random order per delegate, so these are found by kind.
+    const quizQ = marked.find((q) => q.isKnowledge);
+    const toolsQ = marked.find((q) => q.type === 'multiple_choice');
+    const scoredQ = marked.find((q) => q !== quizQ && q !== toolsQ);
     // Delegates never see which option is correct, nor option scores.
     expect(quizQ!.isKnowledge).toBe(true);
     for (const q of [quizQ!, toolsQ!, scoredQ!]) {
@@ -493,7 +497,8 @@ describe.skipIf(!hasDatabase)('assessment questions and answers', () => {
     expect(noOther.status).toBe(422);
     expect(noOther.body.problems[toolsQ!.id]).toMatch(/specify/);
 
-    // A knowledge answer is scored at once, gets feedback, and is then locked.
+    // A knowledge answer is scored when saved, may change, and is never called right or wrong
+    // to the delegate (2026-12-01).
     const wrong = await call(
       'put',
       `${me}/pre_conference`,
@@ -501,30 +506,28 @@ describe.skipIf(!hasDatabase)('assessment questions and answers', () => {
       cookies.delegate,
     );
     expect(wrong.status, wrong.text).toBe(200);
-    // Right or wrong only (2026-11-10): the correct answer never travels to the delegate.
-    expect(wrong.body.assessments[0].feedback[quizQ!.id]).toEqual({ correct: false });
-    const retry = await call(
+    const storedQuiz = () =>
+      prisma.assessmentAnswer.findFirstOrThrow({ where: { questionId: quizQ!.id } });
+    expect(await storedQuiz()).toMatchObject({ correct: false, score: 0 });
+    const changed = await call(
       'put',
       `${me}/pre_conference`,
       { answers: { [quizQ!.id]: 'b' } },
       cookies.delegate,
     );
-    expect(retry.status).toBe(422);
-    expect(retry.body.problems[quizQ!.id]).toMatch(/cannot be changed/);
-    // Leaving it out of a later save keeps the locked answer.
-    const keep = await call(
+    expect(changed.status, changed.text).toBe(200);
+    expect(changed.body.assessments[0].response.answers[quizQ!.id]).toBe('b');
+    expect(await storedQuiz()).toMatchObject({ correct: true, score: 1 });
+    const again1 = await call(
       'put',
       `${me}/pre_conference`,
-      { answers: { [toolsQ!.id]: { selected: ['plan', 'other'], other: 'A coaching log' } } },
+      { answers: { [quizQ!.id]: 'a' } },
       cookies.delegate,
     );
-    expect(keep.status, keep.text).toBe(200);
-    expect(keep.body.assessments[0].response.answers[quizQ!.id]).toBe('a');
-    expect(keep.body.assessments[0].feedback[quizQ!.id].correct).toBe(false);
-    const storedQuiz = await prisma.assessmentAnswer.findFirstOrThrow({
-      where: { questionId: quizQ!.id },
-    });
-    expect(storedQuiz).toMatchObject({ correct: false, score: 0 });
+    expect(await storedQuiz()).toMatchObject({ correct: false, score: 0 });
+    for (const reply of [wrong, changed, again1]) {
+      expect(reply.text).not.toMatch(/"correct"|"feedback"|"score"/);
+    }
 
     // Admin summary counts started responses; nothing submitted yet.
     const early = await call('get', `${stageUrl}/summary`);
@@ -579,6 +582,7 @@ describe.skipIf(!hasDatabase)('assessment questions and answers', () => {
           [confidence!.id]: 5,
           [learn!.id]: 'Transfer planning',
           [scoredQ!.id]: 'always',
+          [quizQ!.id]: 'a',
           [toolsQ!.id]: { selected: ['plan', 'other'], other: 'A coaching log' },
         },
         submit: true,

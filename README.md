@@ -419,7 +419,9 @@ Every enabled assessment stage carries questions that delegates answer (decided 
   delegate. Since 2026-11-10 a knowledge answer's feedback says only right or wrong (the
   correct answer never reaches the delegate, so the question can be asked again later), and a
   knowledge section asks its questions in a random order fixed per delegate (`stableShuffle`
-  seeded by delegate and section), so the order never changes between visits.
+  seeded by delegate and section), so the order never changes between visits. Since 2026-12-01 a
+  knowledge answer is saved with the rest, may change until its section is submitted, and is never
+  called right or wrong to the delegate, in place of the immediate result and lock described above.
 - Session feedback (task of 2026-10-31; backlog E8): a questionnaire per session, reached by the
   session's link or QR code, answered after the session by delegates recorded as attending it
   (session attendance, E6), one response per delegate, recorded once (2026-11-07: no updating;
