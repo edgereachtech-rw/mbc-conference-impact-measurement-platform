@@ -1382,6 +1382,14 @@ A delegate has a **department** since 2026-11-19 (`delegate.department`, migrati
 shown under the organisation in the delegates list, on the delegate's own overview and profile,
 and in the response and import exports.
 
+A delegate has an optional **phone number** since 2026-12-01 (`delegate.phone`, migration
+`20261201100000_delegate_phone`), kept as digits with a leading + when it carries a country code
+(`cleanPhone`; none is guessed). It is set on the add and edit forms, shown and searchable in the
+delegates list, and importable; an import never clears it. **Update phone numbers** on the
+Delegates tab (`POST /events/:eventId/delegates/phones`, admin only, `mode` preview or apply) takes
+a CSV or XLSX list, matches each row by email (current or previous address) and changes nothing but
+the number. The file is not kept.
+
 Since 2026-11-19, an address that belongs to a known person under another name is not refused
 outright: the 409 `name_mismatch` carries `names: { existing, given }`, the form shows both and
 the admin resubmits with `nameChoice`. `existing` registers the person under the name the

@@ -31,7 +31,7 @@ const upload = multer({
   limits: { fileSize: IMPORT_MAX_FILE_BYTES, files: 1, fields: 5 },
 });
 
-function uploadSingle(req: Request, res: Response, next: NextFunction): void {
+export function uploadSingle(req: Request, res: Response, next: NextFunction): void {
   upload.single('file')(req, res, (error: unknown) => {
     if (!error) {
       next();

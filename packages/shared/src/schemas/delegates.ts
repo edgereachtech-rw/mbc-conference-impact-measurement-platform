@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { emailSchema, participationModes } from './auth.js';
+import { emailSchema, optionalPhoneSchema, participationModes } from './auth.js';
 
 /**
  * Admin delegate listing (E2-6 subset for Increment 1b: list and filter by registration status;
@@ -24,7 +24,7 @@ export const delegateListSorts = [
 ] as const;
 
 export const delegateListQuerySchema = z.object({
-  /** Case-insensitive match on name, email, organisation or external registration id. */
+  /** Case-insensitive match on name, email, phone, organisation or external registration id. */
   q: z.string().trim().max(200).optional(),
   status: z.enum(delegateListStatuses).optional(),
   attendanceFormat: z.enum(participationModes).optional(),
@@ -44,6 +44,7 @@ export const delegateListItemSchema = z.object({
   organisation: z.string().nullable(),
   jobTitle: z.string().nullable(),
   department: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
   country: z.string().nullable(),
   attendanceFormat: z.enum(participationModes),
   capacity: z.enum(['individual', 'nominee', 'other']),
@@ -92,6 +93,7 @@ export const delegateCreateSchema = z.object({
   nominatingOrganisation: optionalText(200),
   jobTitle: optionalText(200),
   department: optionalText(200),
+  phone: optionalPhoneSchema.optional(),
   country: optionalText(100),
   attendanceFormat: z.enum(participationModes),
   capacity: z.enum(['individual', 'nominee', 'other']).default('individual'),
@@ -133,6 +135,7 @@ export const delegateRecordSchema = z.object({
   nominatingOrganisation: z.string().nullable(),
   jobTitle: z.string().nullable(),
   department: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
   country: z.string().nullable(),
   attendanceFormat: z.enum(participationModes),
   capacity: z.enum(['individual', 'nominee', 'other']),

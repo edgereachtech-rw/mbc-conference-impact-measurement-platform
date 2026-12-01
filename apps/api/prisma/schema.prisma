@@ -1526,6 +1526,8 @@ model Delegate {
   jobTitle               String?            @map("job_title")
   /// The delegate's department within their organisation (2026-11-19).
   department             String?
+  /// Phone number, optional (2026-12-01): digits, with a leading + for a country code.
+  phone                  String?
   country                String?
   attendanceFormat       ParticipationCode  @map("attendance_format")
   capacity               DelegateCapacity   @default(individual)

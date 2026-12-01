@@ -26,7 +26,7 @@ export function headerSignature(headers: readonly string[]): string {
   return headers.map((h) => h.normalize('NFC').trim().toLowerCase()).join('\u001f');
 }
 
-const SYNONYMS: Record<ImportField | 'firstName' | 'lastName', readonly string[]> = {
+export const SYNONYMS: Record<ImportField | 'firstName' | 'lastName', readonly string[]> = {
   email: ['email', 'emailaddress', 'email address', 'e-mail', 'mail', 'emailid'],
   name: ['name', 'fullname', 'full name', 'delegatename', 'attendeename', 'participantname'],
   firstName: ['firstname', 'first name', 'givenname', 'forename'],
@@ -47,6 +47,24 @@ const SYNONYMS: Record<ImportField | 'firstName' | 'lastName', readonly string[]
   organisation: ['organisation', 'organization', 'company', 'employer', 'institution', 'org'],
   jobTitle: ['jobtitle', 'title', 'position', 'role', 'designation'],
   department: ['department', 'dept', 'unit', 'division', 'team', 'directorate'],
+  phone: [
+    'phone',
+    'phonenumber',
+    'phoneno',
+    'mobile',
+    'mobilenumber',
+    'mobileno',
+    'mobilephone',
+    'telephone',
+    'telephonenumber',
+    'tel',
+    'cell',
+    'cellphone',
+    'contactnumber',
+    'whatsapp',
+    'whatsappnumber',
+    'gsm',
+  ],
   country: ['country', 'nation', 'countryofresidence'],
   capacity: ['capacity', 'delegatecapacity', 'attendingas'],
   nominatingOrganisation: [

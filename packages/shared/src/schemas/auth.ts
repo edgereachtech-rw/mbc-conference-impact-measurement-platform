@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { cleanPhone } from '../phone.js';
+
 /**
  * Roles as stored in user_account.role (backlog section 2). `analyst` and `support` are retired
  * (decisions of 2026-10-29, D8 item 7): they remain in the enum only until no account carries
@@ -90,6 +92,22 @@ export const verifiedSchema = z.object({
   next: z.string(),
 });
 
+/** A phone number typed by hand (2026-12-01), kept in one form; empty means none. */
+export const optionalPhoneSchema = z
+  .string()
+  .trim()
+  .max(40)
+  .nullable()
+  .transform((value, ctx) => {
+    if (!value) return null;
+    const phone = cleanPhone(value);
+    if (!phone) {
+      ctx.addIssue({ code: 'custom', message: 'Enter one phone number of 7 to 15 digits.' });
+      return z.NEVER;
+    }
+    return phone;
+  });
+
 /** Fields an admin or support user may correct on a delegate record (E2-4 subset). */
 export const delegatePatchSchema = z
   .object({
@@ -100,6 +118,7 @@ export const delegatePatchSchema = z
     batchId: z.uuid().nullable(),
     jobTitle: z.string().trim().max(200).nullable(),
     department: z.string().trim().max(200).nullable(),
+    phone: optionalPhoneSchema,
     country: z.string().trim().max(100).nullable(),
     attendanceFormat: z.enum(participationModes),
     capacity: z.enum(['individual', 'nominee', 'other']),

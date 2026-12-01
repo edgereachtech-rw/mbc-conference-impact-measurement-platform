@@ -213,6 +213,7 @@ describe('row normalisation and validation (D3 step 3, D4, criterion 2)', () => 
         organisation: null,
         jobTitle: null,
         department: null,
+        phone: null,
         country: null,
         capacity: 'individual',
         nominatingOrganisation: null,

@@ -509,6 +509,7 @@ export class ConflictResolver {
         organisation: v.organisation,
         jobTitle: v.jobTitle,
         department: v.department,
+        phone: v.phone ?? null,
         country: v.country,
         attendanceFormat: v.attendanceFormat,
         capacity: v.capacity,

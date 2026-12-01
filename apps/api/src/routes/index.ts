@@ -18,6 +18,7 @@ import { authRouter } from './auth.js';
 import { dashboardRouter } from './dashboard.js';
 import { delegateAccountRouter, type AccountStatusHooks } from './delegate-accounts.js';
 import { delegateRouter } from './delegates.js';
+import { delegatePhoneRouter } from './delegate-phones.js';
 import { eventDelegateRouter } from './event-delegates.js';
 import { badgeRouter } from './badge.js';
 import { feedbackInvitationRouter } from './feedback-invitations.js';
@@ -90,6 +91,7 @@ export function apiRouter(deps: ApiDeps): Router {
     }),
   );
   router.use(eventDelegateRouter({ prisma: deps.prisma, middleware }));
+  router.use(delegatePhoneRouter({ prisma: deps.prisma, middleware }));
   router.use(
     dashboardRouter({ prisma: deps.prisma, config: deps.config, middleware, now: deps.now }),
   );

@@ -15,6 +15,7 @@ export const importFields = [
   'organisation',
   'jobTitle',
   'department',
+  'phone',
   'country',
   'capacity',
   'nominatingOrganisation',
@@ -43,6 +44,7 @@ export const importMappingSchema = z.object({
   organisation: column.nullable().optional(),
   jobTitle: column.nullable().optional(),
   department: column.nullable().optional(),
+  phone: column.nullable().optional(),
   country: column.nullable().optional(),
   capacity: column.nullable().optional(),
   nominatingOrganisation: column.nullable().optional(),
@@ -121,6 +123,7 @@ export const importRejectionReasons = [
   'attendance_format_unknown',
   'capacity_unknown',
   'registration_status_unknown',
+  'phone_invalid',
   'control_character',
   'value_too_long',
 ] as const;

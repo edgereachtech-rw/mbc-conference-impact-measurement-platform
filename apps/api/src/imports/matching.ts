@@ -30,6 +30,7 @@ export interface ExistingRegistration {
   organisation: string | null;
   jobTitle: string | null;
   department?: string | null;
+  phone?: string | null;
   country: string | null;
   attendanceFormat: 'physical' | 'virtual';
   capacity: 'individual' | 'nominee' | 'other';
@@ -149,11 +150,13 @@ function conflict(
   };
 }
 
-function registrationChanges(values: RowValues, reg: ExistingRegistration): FieldChange[] {
+export function registrationChanges(values: RowValues, reg: ExistingRegistration): FieldChange[] {
   const changes: FieldChange[] = [];
   for (const field of UPDATABLE_FIELDS) {
-    const to = values[field];
+    const to = values[field] ?? null;
     const from = reg[field] as string | null;
+    // A file without phone numbers never clears the ones on record (2026-12-01).
+    if (field === 'phone' && to === null) continue;
     if (field === 'externalRegistrationId' && to === null) continue; // never clear an id
     if (field === 'registrationStatus' && (from === 'duplicate' || from === 'test')) continue;
     if ((from ?? null) !== (to ?? null))

@@ -80,6 +80,7 @@ describe('DelegateFormDialog', () => {
       nominatingOrganisation: 'Delta Nominees',
       jobTitle: null,
       department: 'Finance',
+      phone: null,
       country: null,
       attendanceFormat: 'virtual',
       capacity: 'individual',

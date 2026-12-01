@@ -73,6 +73,7 @@ export interface RowValues {
   organisation: string | null;
   jobTitle: string | null;
   department?: string | null;
+  phone?: string | null;
   country: string | null;
   capacity: string;
   nominatingOrganisation: string | null;
@@ -180,6 +181,7 @@ export const rejectionReasonLabels: Record<ImportRejectionReason, string> = {
   capacity_unknown: 'Capacity value not recognised',
   registration_status_unknown:
     'Registration status not recognised (duplicate and test cannot be imported)',
+  phone_invalid: 'Phone is not one valid number',
   control_character: 'A value contains control characters',
   value_too_long: 'A value is too long',
 };
@@ -205,6 +207,7 @@ export const fieldLabels: Record<ImportField, string> = {
   organisation: 'Organisation',
   jobTitle: 'Job title',
   department: 'Department',
+  phone: 'Phone number',
   country: 'Country',
   capacity: 'Capacity (individual / nominee / other)',
   nominatingOrganisation: 'Nominating organisation',

@@ -1,4 +1,9 @@
-import type { ImportMapping, ImportRejectionReason, ImportValueMappings } from '@mbc/shared';
+import {
+  cleanPhone,
+  type ImportMapping,
+  type ImportRejectionReason,
+  type ImportValueMappings,
+} from '@mbc/shared';
 
 import { normaliseEmail } from '../lib/email.js';
 
@@ -21,6 +26,8 @@ export interface RowValues {
   organisation: string | null;
   jobTitle: string | null;
   department: string | null;
+  /** Absent on rows stored before phone numbers were imported (2026-12-01). */
+  phone?: string | null;
   country: string | null;
   capacity: Capacity;
   nominatingOrganisation: string | null;
@@ -216,6 +223,10 @@ export function normaliseRow(
   const organisation = text('organisation', mapping.organisation, LIMITS.organisation);
   const jobTitle = text('jobTitle', mapping.jobTitle, LIMITS.jobTitle);
   const department = text('department', mapping.department, LIMITS.department);
+  // Optional, but a value that is not one phone number is never stored or dropped in silence.
+  const phoneCell = text('phone', mapping.phone, 60);
+  const phone = phoneCell ? cleanPhone(phoneCell) : null;
+  if (phoneCell && !phone) rejections.push({ reason: 'phone_invalid', field: 'phone' });
   const country = text('country', mapping.country, LIMITS.country);
   const nominatingOrganisation = text(
     'nominatingOrganisation',
@@ -260,6 +271,7 @@ export function normaliseRow(
       organisation,
       jobTitle,
       department,
+      phone,
       country,
       capacity,
       nominatingOrganisation,
@@ -275,6 +287,7 @@ export const UPDATABLE_FIELDS = [
   'organisation',
   'jobTitle',
   'department',
+  'phone',
   'country',
   'attendanceFormat',
   'capacity',
@@ -293,6 +306,7 @@ export function repeatKey(values: RowValues): string {
     detailKey(values.organisation),
     detailKey(values.jobTitle),
     detailKey(values.department),
+    values.phone ?? '',
     detailKey(values.country),
     values.capacity,
     detailKey(values.nominatingOrganisation),

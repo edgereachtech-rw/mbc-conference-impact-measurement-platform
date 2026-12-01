@@ -36,6 +36,7 @@ interface Fields {
   nominatingOrganisation: string;
   jobTitle: string;
   department: string;
+  phone: string;
   country: string;
   attendanceFormat: 'physical' | 'virtual';
   capacity: 'individual' | 'nominee' | 'other';
@@ -51,6 +52,7 @@ const EMPTY: Fields = {
   nominatingOrganisation: '',
   jobTitle: '',
   department: '',
+  phone: '',
   country: '',
   attendanceFormat: 'physical',
   capacity: 'individual',
@@ -66,6 +68,7 @@ function fieldsOf(record: DelegateRecord): Fields {
     nominatingOrganisation: record.nominatingOrganisation ?? '',
     jobTitle: record.jobTitle ?? '',
     department: record.department ?? '',
+    phone: record.phone ?? '',
     country: record.country ?? '',
     attendanceFormat: record.attendanceFormat,
     capacity: record.capacity,
@@ -93,6 +96,7 @@ function patchOf(before: Fields, after: Fields): DelegatePatch {
     'nominatingOrganisation',
     'jobTitle',
     'department',
+    'phone',
     'country',
   ] as const) {
     if (blank(after[key]) !== blank(before[key])) patch[key] = blank(after[key]);
@@ -190,6 +194,7 @@ export function DelegateFormDialog({ eventId, mode, onClose, onSaved }: Props) {
           nominatingOrganisation: blank(fields.nominatingOrganisation),
           jobTitle: blank(fields.jobTitle),
           department: blank(fields.department),
+          phone: blank(fields.phone),
           country: blank(fields.country),
           attendanceFormat: fields.attendanceFormat,
           capacity: fields.capacity,
@@ -346,6 +351,20 @@ export function DelegateFormDialog({ eventId, mode, onClose, onSaved }: Props) {
               ? 'The address is changed only through the email-change workflow, so the person keeps every record attached to them.'
               : 'The address they will sign in with. An address already on the platform links this registration to that person.'}
           </p>
+        </div>
+        <div className="space-y-1">
+          <label htmlFor={`${id}-phone`} className={label}>
+            Phone number (optional)
+          </label>
+          <input
+            id={`${id}-phone`}
+            type="tel"
+            value={fields.phone}
+            maxLength={40}
+            disabled={busy || !ready}
+            onChange={(e) => set('phone', e.target.value)}
+            className={input}
+          />
         </div>
         {text('organisation', 'Organisation')}
         {text('nominatingOrganisation', 'Nominating organisation')}

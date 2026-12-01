@@ -12,6 +12,7 @@ import {
   Loader2Icon,
   MailIcon,
   PencilIcon,
+  PhoneIcon,
   SearchIcon,
   UserPlusIcon,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ import { consoleButton, StatTile, StatusPill, TablePagination } from '@/componen
 
 import { DelegateFormDialog, type DelegateFormMode } from './delegate-form';
 import { MessageComposer } from './message-composer';
+import { PhoneUpdateDialog } from './phone-update-dialog';
 
 const STATUS_LABEL: Record<DelegateListStatus, string> = {
   active: 'Active',
@@ -117,6 +119,7 @@ export function DelegateTable({
   const [packing, setPacking] = useState(false);
   const [composer, setComposer] = useState<Composer | null>(null);
   const [form, setForm] = useState<DelegateFormMode | null>(null);
+  const [phones, setPhones] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const headerCheckbox = useRef<HTMLInputElement>(null);
 
@@ -331,7 +334,7 @@ export function DelegateTable({
               id="delegates-search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Name, email, organisation or registration id"
+              placeholder="Name, email, phone, organisation or registration id"
               className="h-11 w-full min-w-0 rounded-none border border-corp-line bg-white px-3 text-base md:text-sm"
             />
             <button type="submit" className={consoleButton({ size: 'default' })}>
@@ -340,16 +343,28 @@ export function DelegateTable({
             </button>
           </div>
         </form>
-        <button
-          type="button"
-          onClick={() => {
-            setNotice(null);
-            setForm({ kind: 'create' });
-          }}
-          className={consoleButton({ variant: 'accent' })}
-        >
-          <UserPlusIcon className="size-4" aria-hidden="true" /> Add a delegate
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setNotice(null);
+              setPhones(true);
+            }}
+            className={consoleButton({ variant: 'secondary' })}
+          >
+            <PhoneIcon className="size-4" aria-hidden="true" /> Update phone numbers
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setNotice(null);
+              setForm({ kind: 'create' });
+            }}
+            className={consoleButton({ variant: 'accent' })}
+          >
+            <UserPlusIcon className="size-4" aria-hidden="true" /> Add a delegate
+          </button>
+        </div>
       </div>
 
       {counts ? (
@@ -645,6 +660,14 @@ export function DelegateTable({
                       </button>
                     </div>
                     <p className="truncate text-xs text-corp-muted">{d.email}</p>
+                    {d.phone ? (
+                      <a
+                        href={`tel:${d.phone}`}
+                        className="block text-xs text-corp-muted hover:underline"
+                      >
+                        {d.phone}
+                      </a>
+                    ) : null}
                     <p className="text-xs text-corp-muted md:hidden">{d.organisation ?? ''}</p>
                     {rowMessage?.id === d.id ? (
                       <p
@@ -738,6 +761,14 @@ export function DelegateTable({
             setNotice(message);
             setReload((n) => n + 1);
           }}
+        />
+      ) : null}
+
+      {phones ? (
+        <PhoneUpdateDialog
+          eventId={eventId}
+          onClose={() => setPhones(false)}
+          onUpdated={() => setReload((n) => n + 1)}
         />
       ) : null}
 
