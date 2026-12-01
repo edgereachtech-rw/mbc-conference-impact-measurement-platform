@@ -348,8 +348,12 @@ Since 2026-12-01 the same rule covers what had missed it: the attendance counts 
 delegate list document, the assessment CSV and Excel files and stage summaries, session feedback,
 reflections, transfer plans and measures, support requests and follow-up counts. A test delegate
 stays listed on the attendance screen, marked Test, and is left out of its counts. A hybrid event's
-attendance screen and register also show in person and online apart: registered, attended, partly
+attendance screen and register also show in person and online apart: registered,
 attended, absent and not checked in, by how each delegate registered.
+
+"Partially attended" was removed the same day: it is no longer offered, and a record stored that way
+reads, counts and filters as attended. An overall figure is attended at least one day, absent, or
+pending. Stored records are unchanged.
 
 Found and fixed on the way: the event PATCH applied the venue/format rule to every patch, so a
 hybrid event without a venue could not change any setting at all, this one included. The rule now

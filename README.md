@@ -676,7 +676,9 @@ Every enabled assessment stage carries questions that delegates answer (decided 
 /events/:id/delegates/register.pdf|docx`; the list by batch with organisation, role,
   department, format and registration). Admins only, each download audited
   (`reflection.exported`, `support_request.exported`, `attendance.exported`,
-  `delegate.list_exported`). The Support tab no longer renders its list twice.
+  `delegate.list_exported`). Attendance and Delegates also download as Excel and CSV (2026-12-01,
+  `register.xlsx|csv`): one row per delegate and day, or per delegate, with email, phone and batch;
+  a hybrid event's workbook has its in-person and online summary on a second sheet. The Support tab no longer renders its list twice.
 - Every download per batch (2026-11-22): on an event in batches, the event page's Delegates,
   Attendance, Daily reflections, Session feedback, Transfer plans and Support tabs, and each
   assessment's Submissions tab, show "Downloads and lists for: All batches / Batch n"

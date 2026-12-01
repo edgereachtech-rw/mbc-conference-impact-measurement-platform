@@ -51,8 +51,8 @@ function beforeState(journey: Journey): StepState {
 function dayState(journey: Journey, date: string | undefined): StepState {
   const day = date ? (journey.attendance?.dates ?? []).find((d) => d.date === date) : undefined;
   if (!day) return { label: 'Attendance not recorded', tone: 'later' };
-  if (day.status === 'attended') return { label: 'Attended', tone: 'done' };
-  if (day.status === 'partial') return { label: 'Partly attended', tone: 'done' };
+  if (day.status === 'attended' || day.status === 'partial')
+    return { label: 'Attended', tone: 'done' };
   if (day.status === 'absent') return { label: 'Absent', tone: 'later' };
   return day.closed
     ? { label: 'Attendance not recorded', tone: 'later' }

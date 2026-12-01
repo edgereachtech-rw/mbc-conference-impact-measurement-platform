@@ -76,7 +76,7 @@ export function DownloadBatchPicker() {
         ))}
       </NativeSelect>
       <span className="text-xs text-corp-muted">
-        Every PDF, Word and Excel download on this page covers the batch chosen here.
+        Every PDF, Word, Excel and CSV download on this page covers the batch chosen here.
       </span>
     </div>
   );

@@ -227,6 +227,7 @@ export function EventSettings({ initialEvent }: EventSettingsProps) {
               <DocumentDownloads
                 path={`/events/${event.id}/delegates/register`}
                 label="Delegate list"
+                tables
               />
               <EventWorkspace eventId={event.id} eventName={event.name} timezone={event.timezone} />
             </div>
@@ -236,6 +237,7 @@ export function EventSettings({ initialEvent }: EventSettingsProps) {
               <DocumentDownloads
                 path={`/events/${event.id}/attendance/register`}
                 label="Attendance register"
+                tables
               />
               <AttendanceManager event={event} />
             </div>

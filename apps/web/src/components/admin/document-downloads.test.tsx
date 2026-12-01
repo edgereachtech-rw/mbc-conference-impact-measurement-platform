@@ -16,4 +16,16 @@ describe('DocumentDownloads', () => {
       ['Word', '/api/v1/events/e1/attendance/register.docx'],
     ]);
   });
+
+  it('offers a register as Excel and CSV too (2026-12-01)', () => {
+    render(<DocumentDownloads path="/events/e1/delegates/register" label="Delegate list" tables />);
+    expect(
+      screen.getAllByRole('link').map((a) => [a.textContent?.trim(), a.getAttribute('href')]),
+    ).toEqual([
+      ['Excel', '/api/v1/events/e1/delegates/register.xlsx'],
+      ['CSV', '/api/v1/events/e1/delegates/register.csv'],
+      ['PDF', '/api/v1/events/e1/delegates/register.pdf'],
+      ['Word', '/api/v1/events/e1/delegates/register.docx'],
+    ]);
+  });
 });

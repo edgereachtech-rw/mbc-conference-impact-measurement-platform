@@ -4,6 +4,7 @@ import {
   attendanceMethodLabels,
   attendanceStatusLabels,
   overallAttendanceLabels,
+  shownDailyStatuses,
   type AttendanceDateCounts,
   type AttendanceOverview,
   type AttendanceRecordView,
@@ -225,9 +226,9 @@ export function AttendanceManager({ event }: AttendanceManagerProps) {
           {overview.overall.rate !== null ? ` (${overview.overall.rate}%)` : ''}
         </span>
         <span>
-          · {overview.overall.attended} {overallAttendanceLabels.attended.toLowerCase()} every day ·{' '}
-          {overview.overall.partial} {overallAttendanceLabels.partial.toLowerCase()} ·{' '}
-          {overview.overall.absent} absent · {overview.overall.pending} pending
+          · {overview.overall.absent} absent ·{' '}
+          {overview.overall.registered - overview.overall.attendees - overview.overall.absent}{' '}
+          pending
         </span>
       </div>
       {overview.overall.byFormat ? (
@@ -238,8 +239,7 @@ export function AttendanceManager({ event }: AttendanceManagerProps) {
             rate: f.rate,
             items: [
               ['Registered', f.registered],
-              ['Attended every day', f.attended],
-              ['Attended some days', f.partial],
+              [overview.dates.length > 1 ? 'Attended at least one day' : 'Attended', f.attended],
               ['Absent', f.absent],
               ['Pending', f.pending],
             ],
@@ -274,7 +274,7 @@ export function AttendanceManager({ event }: AttendanceManagerProps) {
             label="Attended"
             value={counts.attended + counts.partial}
             tone={counts.attended + counts.partial > 0 ? 'positive' : 'neutral'}
-            hint={`${counts.partial} partial · ${counts.physical} in person · ${counts.virtual} online${counts.rate !== null ? ` · ${counts.rate}%` : ''}`}
+            hint={`${counts.physical} in person · ${counts.virtual} online${counts.rate !== null ? ` · ${counts.rate}%` : ''}`}
           />
           <StatTile label="Not checked in" value={counts.notCheckedIn} />
           <StatTile
@@ -297,7 +297,6 @@ export function AttendanceManager({ event }: AttendanceManagerProps) {
               items: [
                 ['Registered', f.registered],
                 ['Attended', f.attended],
-                ['Partially attended', f.partial],
                 ['Absent', f.absent],
                 ['Not checked in', f.notCheckedIn],
               ],
@@ -393,7 +392,7 @@ export function AttendanceManager({ event }: AttendanceManagerProps) {
               className="rounded-none"
             >
               <option value="">All</option>
-              {(Object.keys(attendanceStatusLabels) as DailyAttendanceStatus[]).map((s) => (
+              {shownDailyStatuses.map((s) => (
                 <option key={s} value={s}>
                   {attendanceStatusLabels[s]}
                 </option>
@@ -902,7 +901,6 @@ function MarkDialog({
   onClose: () => void;
   onRecorded: () => void;
 }) {
-  const [status, setStatus] = useState<'attended' | 'partial'>('attended');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -913,7 +911,7 @@ function MarkDialog({
     try {
       await apiFetch(`/events/${eventId}/attendance/dates/${date.id}/mark`, {
         method: 'POST',
-        body: JSON.stringify({ delegateId: row.delegate.id, status, note }),
+        body: JSON.stringify({ delegateId: row.delegate.id, status: 'attended', note }),
       });
       onRecorded();
     } catch (e) {
@@ -953,20 +951,6 @@ function MarkDialog({
     >
       <div className="space-y-3">
         <div className="space-y-1">
-          <label htmlFor={`${id}-status`} className="text-sm font-semibold text-corp-ink">
-            Attendance
-          </label>
-          <NativeSelect
-            id={`${id}-status`}
-            value={status}
-            onChange={(e) => setStatus(e.target.value as 'attended' | 'partial')}
-            className="rounded-none"
-          >
-            <option value="attended">Attended</option>
-            <option value="partial">Partially attended</option>
-          </NativeSelect>
-        </div>
-        <div className="space-y-1">
           <label htmlFor={`${id}-note`} className="text-sm font-semibold text-corp-ink">
             Note (optional)
           </label>
@@ -1001,10 +985,8 @@ function BulkDialog({
   onClose: () => void;
   onRecorded: (created: number, skipped: number) => void;
 }) {
-  const [status, setStatus] = useState<'attended' | 'partial'>('attended');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const id = useId();
   async function save() {
     setBusy(true);
     setError(null);
@@ -1013,7 +995,10 @@ function BulkDialog({
         `/events/${eventId}/attendance/dates/${date.id}/bulk`,
         {
           method: 'POST',
-          body: JSON.stringify({ delegateIds: rows.map((r) => r.delegate.id), status }),
+          body: JSON.stringify({
+            delegateIds: rows.map((r) => r.delegate.id),
+            status: 'attended',
+          }),
         },
       );
       onRecorded(result.created, result.skipped.length);
@@ -1053,20 +1038,6 @@ function BulkDialog({
       }
     >
       <div className="space-y-3">
-        <div className="space-y-1">
-          <label htmlFor={`${id}-status`} className="text-sm font-semibold text-corp-ink">
-            Record as
-          </label>
-          <NativeSelect
-            id={`${id}-status`}
-            value={status}
-            onChange={(e) => setStatus(e.target.value as 'attended' | 'partial')}
-            className="rounded-none"
-          >
-            <option value="attended">Attended</option>
-            <option value="partial">Partially attended</option>
-          </NativeSelect>
-        </div>
         <ul
           aria-label="Selected delegates"
           className="max-h-72 divide-y divide-corp-line overflow-y-auto text-sm"
@@ -1101,7 +1072,9 @@ function CorrectionDialog({
   onClose: () => void;
   onCorrected: () => void;
 }) {
-  const [status, setStatus] = useState(record.status);
+  const [status, setStatus] = useState<'attended' | 'absent'>(
+    record.status === 'absent' ? 'absent' : 'attended',
+  );
   const [mode, setMode] = useState(record.mode);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1168,7 +1141,6 @@ function CorrectionDialog({
               className="rounded-none"
             >
               <option value="attended">Attended</option>
-              <option value="partial">Partially attended</option>
               <option value="absent">Absent</option>
             </NativeSelect>
           </div>

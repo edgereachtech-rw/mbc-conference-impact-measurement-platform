@@ -250,11 +250,12 @@ describe('AttendanceManager', () => {
     // Manual marking from the row, with a note.
     await user.click(screen.getByRole('button', { name: 'Mark attended: Wee Virtual' }));
     const mark = await screen.findByRole('dialog', { name: 'Record attendance: Wee Virtual' });
-    await user.selectOptions(within(mark).getByLabelText('Attendance'), 'partial');
+    // Attended is the only thing to record (2026-12-01).
+    expect(within(mark).queryByLabelText('Attendance')).toBeNull();
     await user.type(within(mark).getByLabelText('Note (optional)'), 'Afternoon only');
     await user.click(within(mark).getByRole('button', { name: 'Confirm attendance' }));
     expect(posts(calls, `/attendance/dates/${D1}/mark`)).toEqual([
-      { delegateId: WEE, status: 'partial', note: 'Afternoon only' },
+      { delegateId: WEE, status: 'attended', note: 'Afternoon only' },
     ]);
 
     // Bulk: select everyone not checked in, review, save.
@@ -273,13 +274,15 @@ describe('AttendanceManager', () => {
     // Correction needs a reason.
     await user.click(screen.getByRole('button', { name: 'Correct: Dee Legate' }));
     const correct = await screen.findByRole('dialog', { name: 'Correct attendance: Dee Legate' });
-    await user.selectOptions(within(correct).getByLabelText('Attendance'), 'partial');
+    const options = within(correct).getByLabelText('Attendance').querySelectorAll('option');
+    expect([...options].map((o) => o.textContent)).toEqual(['Attended', 'Absent']);
+    await user.selectOptions(within(correct).getByLabelText('Attendance'), 'absent');
     await user.click(within(correct).getByRole('button', { name: 'Save correction' }));
     expect(within(correct).getByRole('alert').textContent).toMatch(/reason/);
     await user.type(within(correct).getByLabelText('Reason'), 'Left at lunch');
     await user.click(within(correct).getByRole('button', { name: 'Save correction' }));
     expect(posts(calls, '/attendance/records/r1')).toEqual([
-      { status: 'partial', mode: 'physical', reason: 'Left at lunch' },
+      { status: 'absent', mode: 'physical', reason: 'Left at lunch' },
     ]);
 
     // Closing the date, with absences.
@@ -368,7 +371,6 @@ describe('AttendanceManager: hybrid event', () => {
       format,
       registered: 2,
       attended: 1,
-      partial: 0,
       absent,
       notCheckedIn: 1 - absent,
       rate: 50,
@@ -387,10 +389,8 @@ describe('AttendanceManager: hybrid event', () => {
                     format,
                     registered: 2,
                     attended: 1,
-                    partial: 0,
                     absent: 0,
                     pending: 1,
-                    attendees: 1,
                     rate: 50,
                   })),
                 },
@@ -414,7 +414,7 @@ describe('AttendanceManager: hybrid event', () => {
     expect(dayBlock.textContent).toMatch(/In person50% attended.*Absent1Not checked in0/);
     expect(dayBlock.textContent).toMatch(/Online50% attended.*Absent0Not checked in1/);
     const overall = screen.getByRole('region', { name: 'In person and online, overall' });
-    expect(overall.textContent).toMatch(/Attended every day1/);
+    expect(overall.textContent).toMatch(/Attended at least one day1/);
     expect(screen.getAllByText('Test')).toHaveLength(1);
   });
 });

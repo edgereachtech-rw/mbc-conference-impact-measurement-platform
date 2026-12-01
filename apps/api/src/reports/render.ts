@@ -160,7 +160,6 @@ export function renderMarkdown(report: EventReport): string {
             'Date',
             'Registered',
             'Attended',
-            'Partial',
             'Absent',
             'Not checked in',
             'In person',
@@ -171,8 +170,7 @@ export function renderMarkdown(report: EventReport): string {
           p.byDate.map((d) => [
             d.date + (d.closed ? ' (closed)' : ''),
             d.registered,
-            d.attended,
-            d.partial,
+            d.attended + d.partial,
             d.absent,
             d.notCheckedIn,
             d.physical,

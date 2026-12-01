@@ -531,7 +531,7 @@ export async function buildReport(input: BuildInput): Promise<BuiltReport> {
       attended: figure(
         [...attendees].filter((id) => population.byId.has(id)).length,
         registered,
-        'Registered delegates recorded present (fully or partially) on at least one event date, of registered.',
+        'Registered delegates recorded present on at least one event date, of registered.',
         event.dates.some((d) => d.attendanceClosedAt) || attendanceRecords.length
           ? 'ok'
           : 'not_yet_available',
@@ -573,7 +573,7 @@ export async function buildReport(input: BuildInput): Promise<BuiltReport> {
         {
           term: 'Attended',
           definition:
-            'An attendance record of attended or partially attended on a date; recorded by check-in, QR scan or the organisers. Absent is recorded when a date is closed; before that a delegate without a record is "not checked in".',
+            'An attendance record of attended on a date; recorded by check-in, QR scan or the organisers. Absent is recorded when a date is closed; before that a delegate without a record is "not checked in".',
         },
         {
           term: 'Response rate',

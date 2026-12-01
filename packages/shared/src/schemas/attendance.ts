@@ -28,15 +28,21 @@ export type DailyAttendanceStatus = (typeof dailyAttendanceStatuses)[number];
 export const overallAttendanceStatuses = ['attended', 'partial', 'absent', 'pending'] as const;
 export type OverallAttendanceStatus = (typeof overallAttendanceStatuses)[number];
 
+/**
+ * "Partially attended" is no longer offered or shown (decision 2026-12-01): a day or an event
+ * recorded that way before reads, counts and filters as attended. The stored records are kept.
+ */
 export const attendanceStatusLabels: Record<DailyAttendanceStatus, string> = {
   not_checked_in: 'Not checked in',
   attended: 'Attended',
-  partial: 'Partially attended',
+  partial: 'Attended',
   absent: 'Absent',
 };
+/** The statuses shown and offered; `partial` is read as attended. */
+export const shownDailyStatuses = ['not_checked_in', 'attended', 'absent'] as const;
 export const overallAttendanceLabels: Record<OverallAttendanceStatus, string> = {
   attended: 'Attended',
-  partial: 'Partially attended',
+  partial: 'Attended',
   absent: 'Absent',
   pending: 'Pending',
 };
@@ -94,7 +100,6 @@ const dayByFormat = z.object({
   format: z.enum(participationModes),
   registered: z.number().int(),
   attended: z.number().int(),
-  partial: z.number().int(),
   absent: z.number().int(),
   notCheckedIn: z.number().int(),
   rate: z.number().nullable(),
@@ -102,11 +107,11 @@ const dayByFormat = z.object({
 const overallByFormat = z.object({
   format: z.enum(participationModes),
   registered: z.number().int(),
+  /** Present on at least one day. */
   attended: z.number().int(),
-  partial: z.number().int(),
   absent: z.number().int(),
+  /** Not present on any day yet, with a day still open. */
   pending: z.number().int(),
-  attendees: z.number().int(),
   rate: z.number().nullable(),
 });
 

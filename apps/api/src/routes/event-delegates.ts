@@ -17,6 +17,7 @@ import type { PrismaClient } from '../db.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { normaliseNameKey } from '../imports/normalise.js';
 import { isDocumentFormat, sendDocument, tableDocument } from '../export/submissions.js';
+import { isTableFormat, sendTable } from '../export/tables.js';
 import { organiserName } from '../mail/branding.js';
 import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
@@ -92,7 +93,8 @@ export function eventDelegateRouter({ prisma, middleware }: Deps): Router {
    * The delegate list as a designed PDF or Word document (2026-11-21): everyone registered
    * (test delegates only where the event counts them, 2026-12-01), in
    * name order, with organisation, role, department, batch, format and registration status,
-   * grouped by batch when the event has batches. Audited.
+   * grouped by batch when the event has batches. Also as Excel or CSV (2026-12-01), one row per
+   * delegate with their phone, country and batch. Audited.
    */
   router.get(
     '/events/:eventId/delegates/register.:format',
@@ -103,7 +105,8 @@ export function eventDelegateRouter({ prisma, middleware }: Deps): Router {
         throw new HttpError(403, 'forbidden', 'Admins only.');
       }
       const format = String(req.params.format);
-      if (!isDocumentFormat(format)) throw new HttpError(404, 'not_found', 'No such format.');
+      if (!isDocumentFormat(format) && !isTableFormat(format))
+        throw new HttpError(404, 'not_found', 'No such format.');
       const eventId = String(req.params.eventId);
       const event = /^[0-9a-f-]{36}$/i.test(eventId)
         ? await prisma().event.findUnique({
@@ -128,6 +131,8 @@ export function eventDelegateRouter({ prisma, middleware }: Deps): Router {
         select: {
           name: true,
           email: true,
+          phone: true,
+          country: true,
           organisation: true,
           jobTitle: true,
           department: true,
@@ -146,19 +151,70 @@ export function eventDelegateRouter({ prisma, middleware }: Deps): Router {
         'Format',
         'Registration',
       ];
+      const formatOf = (d: (typeof delegates)[number]) =>
+        d.attendanceFormat === 'virtual' ? 'Online' : 'In person';
+      const registrationOf = (d: (typeof delegates)[number]) =>
+        d.registrationStatus === 'active'
+          ? 'Registered'
+          : d.registrationStatus === 'test'
+            ? 'Test'
+            : 'Pending';
       const rowOf = (d: (typeof delegates)[number]) => [
         d.name,
         d.email,
         d.organisation ?? '',
         d.jobTitle ?? '',
         d.department ?? '',
-        d.attendanceFormat === 'virtual' ? 'Online' : 'In person',
-        d.registrationStatus === 'active'
-          ? 'Registered'
-          : d.registrationStatus === 'test'
-            ? 'Test'
-            : 'Pending',
+        formatOf(d),
+        registrationOf(d),
       ];
+      const exported = () =>
+        audit(prisma(), {
+          action: 'delegate.list_exported',
+          entityType: 'event',
+          entityId: event.id,
+          eventId: event.id,
+          actorUserId: principal.userId,
+          newValue: { format, delegates: delegates.length },
+          ...clientOf(res),
+        });
+      if (isTableFormat(format)) {
+        const batchName = new Map(event.batches.map((b) => [b.id, b.name]));
+        await exported();
+        await sendTable(
+          res,
+          format,
+          {
+            name: 'Delegates',
+            header: [
+              'Name',
+              'Email',
+              'Phone',
+              'Organisation',
+              'Job title',
+              'Department',
+              'Country',
+              'Batch',
+              'Format',
+              'Registration',
+            ],
+            rows: delegates.map((d) => [
+              d.name,
+              d.email,
+              d.phone ?? '',
+              d.organisation ?? '',
+              d.jobTitle ?? '',
+              d.department ?? '',
+              d.country ?? '',
+              d.batchId ? (batchName.get(d.batchId) ?? '') : '',
+              formatOf(d),
+              registrationOf(d),
+            ]),
+          },
+          `${event.name}${scope ? ` ${scope.name}` : ''} delegates`,
+        );
+        return;
+      }
       const groups =
         event.batches.length && !scope
           ? [
@@ -199,15 +255,7 @@ export function eventDelegateRouter({ prisma, middleware }: Deps): Router {
           empty: 'No delegate is registered yet.',
         })),
       });
-      await audit(prisma(), {
-        action: 'delegate.list_exported',
-        entityType: 'event',
-        entityId: event.id,
-        eventId: event.id,
-        actorUserId: principal.userId,
-        newValue: { format, delegates: delegates.length },
-        ...clientOf(res),
-      });
+      await exported();
       await sendDocument(res, format, blocks, meta, `${event.name} delegates`);
     },
   );

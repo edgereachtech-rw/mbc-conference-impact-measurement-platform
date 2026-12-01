@@ -367,7 +367,6 @@ export function ReportView({ report, timezone }: { report: EventReport; timezone
                     <tr>
                       <th className="px-3 py-2">Date</th>
                       <th className="px-3 py-2">Attended</th>
-                      <th className="px-3 py-2">Partial</th>
                       <th className="px-3 py-2">Absent</th>
                       <th className="px-3 py-2">Not checked in</th>
                       <th className="px-3 py-2">In person</th>
@@ -385,8 +384,7 @@ export function ReportView({ report, timezone }: { report: EventReport; timezone
                             {d.state === 'ok' ? '' : ` · ${stateText(d.state)}`}
                           </span>
                         </td>
-                        <td className="px-3 py-1.5 tabular-nums">{d.attended}</td>
-                        <td className="px-3 py-1.5 tabular-nums">{d.partial}</td>
+                        <td className="px-3 py-1.5 tabular-nums">{d.attended + d.partial}</td>
                         <td className="px-3 py-1.5 tabular-nums">{d.absent}</td>
                         <td className="px-3 py-1.5 tabular-nums">{d.notCheckedIn}</td>
                         <td className="px-3 py-1.5 tabular-nums">{d.physical}</td>

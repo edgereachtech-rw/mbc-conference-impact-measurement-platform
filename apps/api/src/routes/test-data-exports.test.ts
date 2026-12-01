@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
 
 import { attendanceOverviewSchema } from '@mbc/shared';
+import ExcelJS from 'exceljs';
 import { pino } from 'pino';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -258,6 +259,8 @@ describe.skipIf(!hasDatabase)('reports and exports without test data', () => {
     '/assessments/pre_conference/responses.docx',
   ];
   const tables = [
+    '/attendance/register.csv',
+    '/delegates/register.csv',
     '/transfer-plans',
     '/transfer-plans/measures',
     '/transfer-plans/commitments.csv',
@@ -311,7 +314,6 @@ describe.skipIf(!hasDatabase)('reports and exports without test data', () => {
         format: 'physical',
         registered: 2,
         attended: 1,
-        partial: 0,
         absent: 1,
         notCheckedIn: 0,
         rate: 50,
@@ -320,7 +322,6 @@ describe.skipIf(!hasDatabase)('reports and exports without test data', () => {
         format: 'virtual',
         registered: 2,
         attended: 1,
-        partial: 0,
         absent: 0,
         notCheckedIn: 1,
         rate: 50,
@@ -333,9 +334,23 @@ describe.skipIf(!hasDatabase)('reports and exports without test data', () => {
 
     const text = await word('/attendance/register.docx');
     expect(text).toContain('Summary: in person and online');
-    expect(text).toMatch(/In person 2 1 0 1 0 50%/);
-    expect(text).toMatch(/Online 2 1 0 0 1 50%/);
-    expect(text).toMatch(/Total 4 2 0 1 1 50%/);
+    expect(text).toMatch(/In person 2 1 1 0 50%/);
+    expect(text).toMatch(/Online 2 1 0 1 50%/);
+    expect(text).toMatch(/Total 4 2 1 1 50%/);
+
+    // A day recorded as partial before reads, counts and filters as attended (2026-12-01).
+    const olu = { eventDateId: dateId, delegate: { name: 'Olu Online' } };
+    await prisma.attendanceRecord.updateMany({ where: olu, data: { status: 'partial' } });
+    try {
+      const again = await word('/attendance/register.docx');
+      expect(again).toMatch(/Online 2 1 0 1 50%/);
+      expect(again).not.toMatch(/partial/i);
+      expect((await get('/attendance/register.csv')).text).toMatch(/Olu Online.*,Online,Attended,/);
+      const attended = await get(`/attendance/dates/${dateId}?status=attended`);
+      expect(JSON.stringify(attended.body.rows)).toContain('Olu Online');
+    } finally {
+      await prisma.attendanceRecord.updateMany({ where: olu, data: { status: 'attended' } });
+    }
 
     // An event that is not hybrid has no such summary.
     await prisma.event.update({ where: { id: eventId }, data: { format: 'physical' } });
@@ -345,6 +360,62 @@ describe.skipIf(!hasDatabase)('reports and exports without test data', () => {
     } finally {
       await prisma.event.update({ where: { id: eventId }, data: { format: 'hybrid' } });
     }
+  });
+
+  it('downloads the register and the delegate list as CSV and Excel', async () => {
+    const pat = await prisma.delegate.findFirstOrThrow({
+      where: { eventId, name: 'Pat Physical' },
+    });
+    await prisma.delegate.update({ where: { id: pat.id }, data: { phone: '+2348031234567' } });
+
+    const lines = (text: string) => text.replace('\uFEFF', '').trim().split('\r\n');
+    const register = await get('/attendance/register.csv');
+    expect(register.headers['content-type']).toMatch(/text\/csv/);
+    expect(register.headers['content-disposition']).toMatch(/attendance\.csv"/);
+    expect(lines(register.text)[0]).toMatch(/^Date,Name,Email,Phone,/);
+    expect(lines(register.text)).toHaveLength(5);
+    expect(lines(register.text).find((l) => l.includes('Abe Absent'))).toMatch(
+      /^2026-12-01,.*,In person,Absent,Manual,/,
+    );
+    expect(lines(register.text).find((l) => l.includes('Wale'))).toMatch(
+      /,Online,Not checked in,,$/,
+    );
+    const list = await get('/delegates/register.csv');
+    expect(lines(list.text)).toHaveLength(5);
+    // The + is kept as text rather than read as a formula.
+    expect(list.text).toContain("'+2348031234567");
+
+    const workbook = async (path: string) => {
+      const res = await get(path)
+        .buffer(true)
+        .parse((r, done) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (c: Buffer) => chunks.push(c));
+          r.on('end', () => done(null, Buffer.concat(chunks)));
+        });
+      expect(res.status, path).toBe(200);
+      const book = new ExcelJS.Workbook();
+      await book.xlsx.load(res.body as never);
+      return book;
+    };
+    const attendance = await workbook('/attendance/register.xlsx');
+    expect(attendance.worksheets.map((w) => w.name)).toEqual([
+      'Attendance',
+      'In person and online',
+    ]);
+    expect(attendance.worksheets[0]!.rowCount).toBe(5);
+    const summary: unknown[] = [];
+    attendance.worksheets[1]!.eachRow((r) => summary.push((r.values as unknown[]).slice(1)));
+    expect(summary).toContainEqual(['Total', 4, 2, 1, 1, '50%']);
+    const delegates = await workbook('/delegates/register.xlsx');
+    expect(delegates.worksheets.map((w) => w.name)).toEqual(['Delegates']);
+    expect(delegates.worksheets[0]!.getColumn(3).values).toContain('+2348031234567');
+
+    expect((await get('/attendance/register.rtf')).status).toBe(404);
+    expect((await get('/delegates/register.csv').set('Cookie', '')).status).toBe(401);
+    expect(
+      await prisma.auditLog.count({ where: { eventId, action: 'delegate.list_exported' } }),
+    ).toBeGreaterThan(0);
   });
 
   it('includes them once the event counts test delegates', async () => {

@@ -38,6 +38,7 @@ import {
   tableDocument,
   whenIn,
 } from '../export/submissions.js';
+import { isTableFormat, sendTable } from '../export/tables.js';
 import { organiserName } from '../mail/branding.js';
 import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
@@ -138,6 +139,12 @@ interface CountedDelegate {
   batch: { eventDateId: string } | null;
 }
 
+/** One day's counts with everyone present as attended ("partially" is not shown, 2026-12-01). */
+function totalOf(...args: Parameters<typeof countsOf>) {
+  const { attended, partial, ...rest } = countsOf(...args);
+  return { ...rest, attended: attended + partial };
+}
+
 /** A hybrid event's counts of one day, in person and online, by how delegates registered. */
 function countsByFormat(
   delegates: readonly CountedDelegate[],
@@ -148,7 +155,7 @@ function countsByFormat(
       delegates.filter((d) => d.attendanceFormat === format),
       records,
     );
-    return { format, registered, attended, partial, absent, notCheckedIn, rate };
+    return { format, registered, attended: attended + partial, absent, notCheckedIn, rate };
   });
 }
 
@@ -182,6 +189,15 @@ function overallOf(
   return overall;
 }
 
+/** Attended at least one day, absent, or neither yet. */
+const simpleOverall = (o: ReturnType<typeof overallOf>) => ({
+  registered: o.registered,
+  attended: o.attendees,
+  absent: o.absent,
+  pending: o.registered - o.attendees - o.absent,
+  rate: o.rate,
+});
+
 const overallByFormat = (
   dates: Parameters<typeof overallOf>[0],
   delegates: readonly CountedDelegate[],
@@ -189,10 +205,12 @@ const overallByFormat = (
 ) =>
   FORMATS.map((format) => ({
     format,
-    ...overallOf(
-      dates,
-      delegates.filter((d) => d.attendanceFormat === format),
-      byDate,
+    ...simpleOverall(
+      overallOf(
+        dates,
+        delegates.filter((d) => d.attendanceFormat === format),
+        byDate,
+      ),
     ),
   }));
 
@@ -413,12 +431,14 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
    * The attendance register as a designed PDF or Word document (2026-11-21): one table per
    * date, every delegate expected that day (their batch's day, or every day) with their status,
    * how it was recorded and when. Test delegates are left out unless the event counts them. A
-   * hybrid event's register opens with a summary of in person and online (2026-12-01). Audited.
+   * hybrid event's register opens with a summary of in person and online (2026-12-01). Also as
+   * Excel or CSV: one row per delegate and day, the summary on a sheet of its own. Audited.
    */
   router.get('/events/:eventId/attendance/register.:format', guard, async (req, res) => {
     const principal = requireAdmin(res);
     const format = String(req.params.format);
-    if (!isDocumentFormat(format)) throw new HttpError(404, 'not_found', 'No such format.');
+    if (!isDocumentFormat(format) && !isTableFormat(format))
+      throw new HttpError(404, 'not_found', 'No such format.');
     const event = await loadEvent(String(req.params.eventId));
     const scope = await batchScopeOf(prisma(), event.id, req.query.batch);
     const [detail, delegates, records] = await Promise.all([
@@ -435,7 +455,11 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
         select: {
           id: true,
           name: true,
+          email: true,
+          phone: true,
           organisation: true,
+          jobTitle: true,
+          department: true,
           attendanceFormat: true,
           batch: { select: { name: true, eventDateId: true } },
         },
@@ -481,21 +505,20 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
               header: [
                 'Taking part',
                 'Registered',
-                'Attended every day',
-                'Attended some days',
+                days.length > 1 ? 'Attended at least one day' : 'Attended',
                 'Absent',
                 'Pending',
-                'Attended',
+                'Attended %',
               ],
               rows: [
                 ...overallByFormat(days, delegates, byDate).map((o) => ({
                   label: taking[o.format] as string,
                   o,
                 })),
-                { label: 'Total', o: overallOf(days, delegates, byDate) },
+                { label: 'Total', o: simpleOverall(overallOf(days, delegates, byDate)) },
               ].map(({ label, o }) => [
                 label,
-                ...[o.registered, o.attended, o.partial, o.absent, o.pending].map(String),
+                ...[o.registered, o.attended, o.absent, o.pending].map(String),
                 percent(o.rate),
               ]),
             },
@@ -508,26 +531,92 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
                   'Taking part',
                   'Registered',
                   'Attended',
-                  'Partially attended',
                   'Absent',
                   'Not checked in',
-                  'Attended',
+                  'Attended %',
                 ],
                 rows: [
                   ...countsByFormat(expected, dayRecords).map((c) => ({
                     label: taking[c.format] as string,
                     c,
                   })),
-                  { label: 'Total', c: countsOf(expected, dayRecords) },
+                  { label: 'Total', c: totalOf(expected, dayRecords) },
                 ].map(({ label, c }) => [
                   label,
-                  ...[c.registered, c.attended, c.partial, c.absent, c.notCheckedIn].map(String),
+                  ...[c.registered, c.attended, c.absent, c.notCheckedIn].map(String),
                   percent(c.rate),
                 ]),
               };
             }),
           ]
         : [];
+    const exported = () =>
+      audit(prisma(), {
+        action: 'attendance.exported',
+        entityType: 'event',
+        entityId: event.id,
+        eventId: event.id,
+        actorUserId: principal.userId,
+        newValue: { format, delegates: delegates.length },
+        ...clientOf(res),
+      });
+    if (isTableFormat(format)) {
+      const rows = days.flatMap((d) =>
+        delegates
+          .filter((x) => !x.batch || x.batch.eventDateId === d.id)
+          .map((x) => {
+            const r = recordOf.get(`${x.id}:${d.id}`);
+            return [
+              isoDate(d.date),
+              x.name,
+              x.email,
+              x.phone ?? '',
+              x.organisation ?? '',
+              x.jobTitle ?? '',
+              x.department ?? '',
+              x.batch?.name ?? '',
+              taking[x.attendanceFormat],
+              attendanceStatusLabels[r ? r.status : 'not_checked_in'],
+              r ? attendanceMethodLabels[r.method] : '',
+              r ? whenIn(r.recordedAt, detail.timezone) : '',
+            ];
+          }),
+      );
+      // Numbers as numbers, so the summary can be totalled and charted.
+      const cell = (c: string) => (/^\d+$/.test(c) ? Number(c) : c);
+      const summaryRows = summaries.flatMap((s) => [
+        [s.summary],
+        [...s.header],
+        ...s.rows.map((row) => row.map(cell)),
+        [],
+      ]);
+      await exported();
+      await sendTable(
+        res,
+        format,
+        {
+          name: 'Attendance',
+          header: [
+            'Date',
+            'Name',
+            'Email',
+            'Phone',
+            'Organisation',
+            'Job title',
+            'Department',
+            'Batch',
+            'Taking part',
+            'Status',
+            'Recorded by',
+            `When (${detail.timezone})`,
+          ],
+          rows,
+        },
+        `${detail.name}${scope ? ` ${scope.name}` : ''} attendance`,
+        summaryRows.length ? [{ name: 'In person and online', rows: summaryRows }] : [],
+      );
+      return;
+    }
     const sections = days.map((d) => {
       const expected = delegates.filter((x) => !x.batch || x.batch.eventDateId === d.id);
       const rows = expected.map((x) => {
@@ -582,15 +671,7 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
       ],
       sections: [...summaries, ...sections],
     });
-    await audit(prisma(), {
-      action: 'attendance.exported',
-      entityType: 'event',
-      entityId: event.id,
-      eventId: event.id,
-      actorUserId: principal.userId,
-      newValue: { format, delegates: delegates.length },
-      ...clientOf(res),
-    });
+    await exported();
     await sendDocument(res, format, blocks, meta, `${detail.name} attendance`);
   });
 
@@ -629,7 +710,10 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
         const r = byDelegate.get(d.id);
         return { delegate: refOf(d), daily: dailyOf(r), record: r ? recordView(r, emails) : null };
       })
-      .filter((row) => !query.data.status || row.daily === query.data.status);
+      .filter((row) => {
+        const shown = row.daily === 'partial' ? 'attended' : row.daily;
+        return !query.data.status || shown === query.data.status;
+      });
     res.json({
       date: {
         id: date.id,
