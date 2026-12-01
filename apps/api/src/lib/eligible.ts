@@ -1,3 +1,5 @@
+import type { PrismaClient } from '../db.js';
+
 /**
  * Which registrations count (decision of 2026-11-05).
  *
@@ -15,4 +17,16 @@ export type FigureStatuses = readonly ('active' | 'test')[];
 
 export function figureStatuses(event: { countTestDelegates: boolean }): FigureStatuses {
   return event.countTestDelegates ? (['active', 'test'] as const) : (['active'] as const);
+}
+
+/** The statuses an event's reports, exports and figures count, read from the event. */
+export async function figureStatusesOf(
+  prisma: PrismaClient,
+  eventId: string,
+): Promise<FigureStatuses> {
+  const event = await prisma.event.findUnique({
+    where: { id: eventId },
+    select: { countTestDelegates: true },
+  });
+  return figureStatuses(event ?? { countTestDelegates: false });
 }

@@ -27,6 +27,7 @@ import {
 import { organiserName } from '../mail/branding.js';
 import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
+import { figureStatusesOf } from '../lib/eligible.js';
 import { HttpError } from '../lib/errors.js';
 
 interface Deps {
@@ -145,7 +146,10 @@ export function supportRouter({ prisma, config, middleware, now }: Deps): Router
       prisma().supportRequest.findMany({
         where: {
           eventId: event.id,
-          delegate: { registrationStatus: { in: [...eligible()] }, ...inBatch(scope) },
+          delegate: {
+            registrationStatus: { in: [...(await figureStatusesOf(prisma(), event.id))] },
+            ...inBatch(scope),
+          },
         },
         include: {
           delegate: {
@@ -273,7 +277,10 @@ export function supportRouter({ prisma, config, middleware, now }: Deps): Router
     requireAdmin(res);
     const event = await loadEvent(String(req.params.eventId));
     const rows = await prisma().supportRequest.findMany({
-      where: { eventId: event.id, delegate: { registrationStatus: { in: [...eligible()] } } },
+      where: {
+        eventId: event.id,
+        delegate: { registrationStatus: { in: [...(await figureStatusesOf(prisma(), event.id))] } },
+      },
       include: REQUEST_INCLUDE,
       // Open ones first, newest first within each.
       orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],

@@ -64,6 +64,7 @@ import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
 import { isDocumentFormat, planDocument, sendDocument } from '../export/submissions.js';
 import { csvCell } from '../imports/service.js';
 import { organiserName } from '../mail/branding.js';
+import { figureStatusesOf } from '../lib/eligible.js';
 import { HttpError } from '../lib/errors.js';
 import type { Logger } from '../lib/logger.js';
 import { brandingForEvent } from '../mail/branding.js';
@@ -1260,7 +1261,8 @@ export function transferPlanRouter({
       select: { id: true, timezone: true },
     });
     if (!event) throw new HttpError(404, 'not_found', 'Event not found.');
-    return event;
+    // The lists and downloads count the delegates the event counts (2026-12-01).
+    return { ...event, counted: await figureStatusesOf(prisma(), eventId) };
   }
 
   router.get('/events/:eventId/transfer-plans', guard, async (req, res) => {
@@ -1270,7 +1272,7 @@ export function transferPlanRouter({
     const plans = await prisma().transferPlan.findMany({
       where: {
         eventId: event.id,
-        delegate: { registrationStatus: { in: [...eligible()] }, ...inBatch(scope) },
+        delegate: { registrationStatus: { in: [...event.counted] }, ...inBatch(scope) },
       },
       include: {
         delegate: { select: DELEGATE_SELECT },
@@ -1347,7 +1349,7 @@ export function transferPlanRouter({
       prisma().transferPlan.findMany({
         where: {
           eventId: event.id,
-          delegate: { registrationStatus: { in: [...eligible()] }, ...inBatch(scope) },
+          delegate: { registrationStatus: { in: [...event.counted] }, ...inBatch(scope) },
         },
         include: {
           delegate: {
@@ -1476,7 +1478,7 @@ export function transferPlanRouter({
       prisma().transferPlan.findMany({
         where: {
           eventId: event.id,
-          delegate: { registrationStatus: { in: [...eligible()] }, ...inBatch(scope) },
+          delegate: { registrationStatus: { in: [...event.counted] }, ...inBatch(scope) },
           ...(drafts ? {} : { status: { in: ['submitted', 'completed'] } }),
         },
         include: {
@@ -1534,7 +1536,7 @@ export function transferPlanRouter({
     const event = await loadEvent(String(req.params.eventId));
     const includeEvidence = req.query.evidence === 'true' || req.query.evidence === '1';
     const plans = await prisma().transferPlan.findMany({
-      where: { eventId: event.id, delegate: { registrationStatus: { in: [...eligible()] } } },
+      where: { eventId: event.id, delegate: { registrationStatus: { in: [...event.counted] } } },
       include: {
         delegate: { select: DELEGATE_SELECT },
         actions: { orderBy: { order: 'asc' }, include: ACTION_INCLUDE },

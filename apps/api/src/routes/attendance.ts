@@ -41,6 +41,7 @@ import {
 import { organiserName } from '../mail/branding.js';
 import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
+import { figureStatuses, type FigureStatuses } from '../lib/eligible.js';
 import { HttpError } from '../lib/errors.js';
 
 interface Deps {
@@ -105,7 +106,7 @@ export function attendanceToken(secret: string, delegateId: string, eventDateId:
 
 function countsOf(
   delegates: ReadonlyArray<{ id: string }>,
-  records: ReadonlyMap<string, RecordRow>,
+  records: ReadonlyMap<string, Pick<RecordRow, 'status' | 'mode'>>,
 ): AttendanceDateCounts {
   const counts = {
     registered: delegates.length,
@@ -130,6 +131,87 @@ function countsOf(
   return counts;
 }
 
+const FORMATS = ['physical', 'virtual'] as const;
+interface CountedDelegate {
+  id: string;
+  attendanceFormat: 'physical' | 'virtual';
+  batch: { eventDateId: string } | null;
+}
+
+/** A hybrid event's counts of one day, in person and online, by how delegates registered. */
+function countsByFormat(
+  delegates: readonly CountedDelegate[],
+  records: ReadonlyMap<string, Pick<RecordRow, 'status' | 'mode'>>,
+) {
+  return FORMATS.map((format) => {
+    const { registered, attended, partial, absent, notCheckedIn, rate } = countsOf(
+      delegates.filter((d) => d.attendanceFormat === format),
+      records,
+    );
+    return { format, registered, attended, partial, absent, notCheckedIn, rate };
+  });
+}
+
+/** Everyone's attendance over their days: their batch's day, or every day of the event. */
+function overallOf(
+  dates: ReadonlyArray<{ id: string; attendanceClosedAt: Date | null }>,
+  delegates: readonly CountedDelegate[],
+  byDate: ReadonlyMap<string, ReadonlyMap<string, Pick<RecordRow, 'status'>>>,
+) {
+  const overall = {
+    registered: delegates.length,
+    attended: 0,
+    partial: 0,
+    absent: 0,
+    pending: 0,
+    attendees: 0,
+    rate: null as number | null,
+  };
+  for (const delegate of delegates) {
+    const days = dates
+      .filter((d) => !delegate.batch || delegate.batch.eventDateId === d.id)
+      .map((d) => ({
+        closed: d.attendanceClosedAt !== null,
+        daily: (byDate.get(d.id)?.get(delegate.id)?.status ??
+          'not_checked_in') as DailyAttendanceStatus,
+      }));
+    overall[overallAttendance(days)] += 1;
+    if (days.some((x) => x.daily === 'attended' || x.daily === 'partial')) overall.attendees += 1;
+  }
+  overall.rate = overall.registered ? round1((overall.attendees / overall.registered) * 100) : null;
+  return overall;
+}
+
+const overallByFormat = (
+  dates: Parameters<typeof overallOf>[0],
+  delegates: readonly CountedDelegate[],
+  byDate: Parameters<typeof overallOf>[2],
+) =>
+  FORMATS.map((format) => ({
+    format,
+    ...overallOf(
+      dates,
+      delegates.filter((d) => d.attendanceFormat === format),
+      byDate,
+    ),
+  }));
+
+function recordsByDate<T extends { eventDateId: string; delegateId: string }>(
+  records: readonly T[],
+) {
+  const byDate = new Map<string, Map<string, T>>();
+  for (const r of records) {
+    const m = byDate.get(r.eventDateId) ?? new Map<string, T>();
+    m.set(r.delegateId, r);
+    byDate.set(r.eventDateId, m);
+  }
+  return byDate;
+}
+
+/** Whether a listed registration counts: test ones only where the event says so (2026-12-01). */
+const isCounted = (statuses: FigureStatuses) => (d: { registrationStatus: string }) =>
+  (statuses as readonly string[]).includes(d.registrationStatus);
+
 /**
  * Attendance management (attendance requirements, 2026-10-30), admins only: per-date lists
  * with QR check-in, manual and bulk marking, corrections with an audit trail, closure with
@@ -141,7 +223,8 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
   const clock = now ?? (() => new Date());
   // Attendance is an admin act on a registration, not a sign-in: a test delegate is checked in,
   // listed and corrected like anyone else, whatever the sign-in flag says (decision of
-  // 2026-11-06). Whether they count in the figures is the event's switch, applied in reports.
+  // 2026-11-06). Whether they count is the event's switch, applied to every count here and to
+  // the register (2026-12-01).
   const eligible: Eligible = ['active', 'test'];
   const guard = middleware.requireRole(...IMPORT_ROLES);
 
@@ -159,6 +242,8 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
         id: true,
         name: true,
         status: true,
+        format: true,
+        countTestDelegates: true,
         dates: {
           orderBy: { date: 'asc' },
           select: { id: true, date: true, attendanceClosedAt: true },
@@ -234,49 +319,42 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
     return rows;
   }
 
+  /** One day's counts; a hybrid event's also in person and online apart (2026-12-01). */
+  const dayCounts = (
+    event: EventRow,
+    delegates: readonly CountedDelegate[],
+    records: ReadonlyMap<string, RecordRow>,
+  ): AttendanceDateCounts => ({
+    ...countsOf(delegates, records),
+    ...(event.format === 'hybrid' ? { byFormat: countsByFormat(delegates, records) } : {}),
+  });
+
   /** Counts per date and the overall picture; shared by the overview route and the dashboard. */
   async function overviewOf(event: EventRow): Promise<AttendanceOverview> {
-    const [delegates, records, sessionCounts] = await Promise.all([
+    const counted = figureStatuses(event);
+    const [all, records, sessionCounts] = await Promise.all([
       registered(event.id),
       recordsFor(event.id),
       prisma().sessionAttendance.groupBy({
         by: ['sessionId'],
-        where: { eventId: event.id },
+        where: { eventId: event.id, delegate: { registrationStatus: { in: [...counted] } } },
         _count: { _all: true },
       }),
     ]);
-    const byDate = new Map<string, Map<string, RecordRow>>();
-    for (const r of records) {
-      const m = byDate.get(r.eventDateId) ?? new Map<string, RecordRow>();
-      m.set(r.delegateId, r);
-      byDate.set(r.eventDateId, m);
-    }
+    const delegates = all.filter(isCounted(counted));
+    const byDate = recordsByDate(records);
     const dates: AttendanceDate[] = event.dates.map((d) => ({
       id: d.id,
       date: isoDate(d.date),
       closedAt: d.attendanceClosedAt ? d.attendanceClosedAt.toISOString() : null,
-      counts: countsOf(onDate(delegates, d.id), byDate.get(d.id) ?? new Map()),
+      counts: dayCounts(event, onDate(delegates, d.id), byDate.get(d.id) ?? new Map()),
     }));
-    const overall = {
-      registered: delegates.length,
-      attended: 0,
-      partial: 0,
-      absent: 0,
-      pending: 0,
-      attendees: 0,
-      rate: null as number | null,
+    const overall: AttendanceOverview['overall'] = {
+      ...overallOf(event.dates, delegates, byDate),
+      ...(event.format === 'hybrid'
+        ? { byFormat: overallByFormat(event.dates, delegates, byDate) }
+        : {}),
     };
-    for (const delegate of delegates) {
-      const days = daysOf(event, delegate).map((d) => ({
-        closed: d.attendanceClosedAt !== null,
-        daily: dailyOf(byDate.get(d.id)?.get(delegate.id)),
-      }));
-      overall[overallAttendance(days)] += 1;
-      if (days.some((x) => x.daily === 'attended' || x.daily === 'partial')) overall.attendees += 1;
-    }
-    overall.rate = overall.registered
-      ? round1((overall.attendees / overall.registered) * 100)
-      : null;
     const attendedBySession = new Map(sessionCounts.map((s) => [s.sessionId, s._count._all]));
     return {
       dates,
@@ -334,7 +412,8 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
   /**
    * The attendance register as a designed PDF or Word document (2026-11-21): one table per
    * date, every delegate expected that day (their batch's day, or every day) with their status,
-   * how it was recorded and when. Audited.
+   * how it was recorded and when. Test delegates are left out unless the event counts them. A
+   * hybrid event's register opens with a summary of in person and online (2026-12-01). Audited.
    */
   router.get('/events/:eventId/attendance/register.:format', guard, async (req, res) => {
     const principal = requireAdmin(res);
@@ -348,7 +427,11 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
         select: { name: true, timezone: true },
       }),
       prisma().delegate.findMany({
-        where: { eventId: event.id, registrationStatus: { in: [...eligible] }, ...inBatch(scope) },
+        where: {
+          eventId: event.id,
+          registrationStatus: { in: [...figureStatuses(event)] },
+          ...inBatch(scope),
+        },
         select: {
           id: true,
           name: true,
@@ -364,6 +447,7 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
           delegateId: true,
           eventDateId: true,
           status: true,
+          mode: true,
           method: true,
           recordedAt: true,
           note: true,
@@ -383,6 +467,67 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
     const recordOf = new Map(records.map((r) => [`${r.delegateId}:${r.eventDateId}`, r]));
     // A batch's register is its own day (2026-11-22).
     const days = scope ? event.dates.filter((d) => d.id === scope.eventDateId) : event.dates;
+    const percent = (rate: number | null) => (rate === null ? '' : `${rate}%`);
+    const byDate = recordsByDate(records);
+    const taking = { physical: 'In person', virtual: 'Online' } as const;
+    // A hybrid event: how in person and online compare, over the days and on each day.
+    const summaries =
+      event.format === 'hybrid'
+        ? [
+            {
+              heading: 'Summary: in person and online',
+              summary:
+                'Counted by how each delegate registered to take part. A delegate with no record on a day that is still open is "not checked in" (or pending), not absent.',
+              header: [
+                'Taking part',
+                'Registered',
+                'Attended every day',
+                'Attended some days',
+                'Absent',
+                'Pending',
+                'Attended',
+              ],
+              rows: [
+                ...overallByFormat(days, delegates, byDate).map((o) => ({
+                  label: taking[o.format] as string,
+                  o,
+                })),
+                { label: 'Total', o: overallOf(days, delegates, byDate) },
+              ].map(({ label, o }) => [
+                label,
+                ...[o.registered, o.attended, o.partial, o.absent, o.pending].map(String),
+                percent(o.rate),
+              ]),
+            },
+            ...days.map((d) => {
+              const expected = delegates.filter((x) => !x.batch || x.batch.eventDateId === d.id);
+              const dayRecords = byDate.get(d.id) ?? new Map();
+              return {
+                summary: `${dayOf(d.date)}${batchesOn(d.id)}${d.attendanceClosedAt ? ' (closed)' : ' (still open)'}`,
+                header: [
+                  'Taking part',
+                  'Registered',
+                  'Attended',
+                  'Partially attended',
+                  'Absent',
+                  'Not checked in',
+                  'Attended',
+                ],
+                rows: [
+                  ...countsByFormat(expected, dayRecords).map((c) => ({
+                    label: taking[c.format] as string,
+                    c,
+                  })),
+                  { label: 'Total', c: countsOf(expected, dayRecords) },
+                ].map(({ label, c }) => [
+                  label,
+                  ...[c.registered, c.attended, c.partial, c.absent, c.notCheckedIn].map(String),
+                  percent(c.rate),
+                ]),
+              };
+            }),
+          ]
+        : [];
     const sections = days.map((d) => {
       const expected = delegates.filter((x) => !x.batch || x.batch.eventDateId === d.id);
       const rows = expected.map((x) => {
@@ -435,7 +580,7 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
           label: 'Days closed',
         },
       ],
-      sections,
+      sections: [...summaries, ...sections],
     });
     await audit(prisma(), {
       action: 'attendance.exported',
@@ -468,6 +613,8 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
     const byDelegate = new Map(records.map((r) => [r.delegateId, r]));
     const emails = await emailsOf(records.map((r) => r.recordedByUserId));
     const q = query.data.q?.toLowerCase();
+    // Every delegate of the day is listed, test ones too, so they can be checked in; only the
+    // counts leave test delegates out.
     const onThisDate = onDate(delegates, date.id);
     const rows: AttendanceRow[] = onThisDate
       .filter((d) => !query.data.format || d.attendanceFormat === query.data.format)
@@ -489,7 +636,7 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
         date: isoDate(date.date),
         closedAt: date.attendanceClosedAt ? date.attendanceClosedAt.toISOString() : null,
       },
-      counts: countsOf(onThisDate, byDelegate),
+      counts: dayCounts(event, onThisDate.filter(isCounted(figureStatuses(event))), byDelegate),
       rows,
     });
   });
@@ -838,7 +985,7 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
     // on the session's date are listed, so an admin cannot record someone who was not there.
     const [registeredCount, presentThatDay, rows] = await Promise.all([
       prisma().delegate.count({
-        where: { eventId: event.id, registrationStatus: { in: [...eligible] } },
+        where: { eventId: event.id, registrationStatus: { in: [...figureStatuses(event)] } },
       }),
       presentOn(event.id, session.eventDateId),
       prisma().sessionAttendance.findMany({
@@ -847,7 +994,9 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
       }),
     ]);
     const delegates = presentThatDay;
+    const countedPresent = delegates.filter(isCounted(figureStatuses(event)));
     const byDelegate = new Map(rows.map((r) => [r.delegateId, r]));
+    const countedAttended = countedPresent.filter((d) => byDelegate.has(d.id)).length;
     const emails = await emailsOf(rows.map((r) => r.recordedByUserId));
     const list: SessionAttendanceList = {
       session: {
@@ -869,9 +1018,11 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
       }),
       counts: {
         registered: registeredCount,
-        present: delegates.length,
-        attended: rows.length,
-        rate: delegates.length ? round1((rows.length / delegates.length) * 100) : null,
+        present: countedPresent.length,
+        attended: countedAttended,
+        rate: countedPresent.length
+          ? round1((countedAttended / countedPresent.length) * 100)
+          : null,
       },
     };
     res.json(list);
@@ -1133,6 +1284,8 @@ export async function attendanceOverviewFor(
     where: { id: eventId },
     select: {
       id: true,
+      format: true,
+      countTestDelegates: true,
       dates: {
         orderBy: { date: 'asc' },
         select: { id: true, date: true, attendanceClosedAt: true },
@@ -1140,47 +1293,25 @@ export async function attendanceOverviewFor(
     },
   });
   if (!event) return null;
-  // The delegate's own code and record: same rule, the sign-in gate already decided access.
-  const eligible: Eligible = ['active', 'test'];
   const [delegates, records] = await Promise.all([
     prisma.delegate.findMany({
-      where: { eventId, registrationStatus: { in: [...eligible] } },
-      select: { id: true },
+      where: { eventId, registrationStatus: { in: [...figureStatuses(event)] } },
+      select: { id: true, attendanceFormat: true, batch: { select: { eventDateId: true } } },
     }),
     prisma.attendanceRecord.findMany({ where: { eventId }, select: RECORD_SELECT }),
   ]);
-  const byDate = new Map<string, Map<string, RecordRow>>();
-  for (const r of records) {
-    const m = byDate.get(r.eventDateId) ?? new Map<string, RecordRow>();
-    m.set(r.delegateId, r);
-    byDate.set(r.eventDateId, m);
-  }
-  const overall = {
-    registered: delegates.length,
-    attended: 0,
-    partial: 0,
-    absent: 0,
-    pending: 0,
-    attendees: 0,
-    rate: null as number | null,
-  };
-  for (const d of delegates) {
-    const days = event.dates.map((x) => ({
-      closed: x.attendanceClosedAt !== null,
-      daily: (byDate.get(x.id)?.get(d.id)?.status ?? 'not_checked_in') as DailyAttendanceStatus,
-    }));
-    overall[overallAttendance(days)] += 1;
-    if (days.some((x) => x.daily === 'attended' || x.daily === 'partial')) overall.attendees += 1;
-  }
-  overall.rate = overall.registered ? round1((overall.attendees / overall.registered) * 100) : null;
+  const byDate = recordsByDate(records);
   return {
     dates: event.dates.map((d) => ({
       id: d.id,
       date: isoDate(d.date),
       closedAt: d.attendanceClosedAt ? d.attendanceClosedAt.toISOString() : null,
-      counts: countsOf(delegates, byDate.get(d.id) ?? new Map()),
+      counts: countsOf(
+        delegates.filter((x) => !x.batch || x.batch.eventDateId === d.id),
+        byDate.get(d.id) ?? new Map(),
+      ),
     })),
-    overall,
+    overall: overallOf(event.dates, delegates, byDate),
     sessions: [],
     generatedAt: (deps.now ?? (() => new Date()))().toISOString(),
   };

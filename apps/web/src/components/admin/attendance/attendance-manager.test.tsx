@@ -361,3 +361,60 @@ describe('AttendanceManager', () => {
     expect((await screen.findByRole('status')).textContent).toMatch(/1 added, 1 removed/);
   });
 });
+
+describe('AttendanceManager: hybrid event', () => {
+  it('summarises in person and online, and marks test delegates in the list (2026-12-01)', async () => {
+    const day = (format: 'physical' | 'virtual', absent: number) => ({
+      format,
+      registered: 2,
+      attended: 1,
+      partial: 0,
+      absent,
+      notCheckedIn: 1 - absent,
+      rate: 50,
+    });
+    const hybrid = counts({ byFormat: [day('physical', 1), day('virtual', 0)] });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url.endsWith('/attendance')
+          ? json({
+              overview: {
+                ...overview,
+                overall: {
+                  ...overview.overall,
+                  byFormat: (['physical', 'virtual'] as const).map((format) => ({
+                    format,
+                    registered: 2,
+                    attended: 1,
+                    partial: 0,
+                    absent: 0,
+                    pending: 1,
+                    attendees: 1,
+                    rate: 50,
+                  })),
+                },
+              },
+            })
+          : json({
+              date: { id: D1, date: '2026-11-12', closedAt: null },
+              counts: hybrid,
+              rows: [
+                rows[0],
+                {
+                  ...rows[1]!,
+                  delegate: { ...rows[1]!.delegate, registrationStatus: 'test' },
+                },
+              ],
+            }),
+      ),
+    );
+    render(<AttendanceManager event={event} />);
+    const dayBlock = await screen.findByRole('region', { name: /^In person and online on/ });
+    expect(dayBlock.textContent).toMatch(/In person50% attended.*Absent1Not checked in0/);
+    expect(dayBlock.textContent).toMatch(/Online50% attended.*Absent0Not checked in1/);
+    const overall = screen.getByRole('region', { name: 'In person and online, overall' });
+    expect(overall.textContent).toMatch(/Attended every day1/);
+    expect(screen.getAllByText('Test')).toHaveLength(1);
+  });
+});

@@ -63,6 +63,42 @@ const formatLabel = { physical: 'In person', virtual: 'Online' } as const;
 const dailyTone = (s: DailyAttendanceStatus) =>
   s === 'attended' || s === 'partial' ? 'positive' : s === 'absent' ? 'attention' : 'neutral';
 
+/** A hybrid event's attendance in person and online, side by side (2026-12-01). */
+function FormatSummary({
+  label,
+  groups,
+}: {
+  label: string;
+  groups: ReadonlyArray<{
+    format: 'physical' | 'virtual';
+    rate: number | null;
+    items: ReadonlyArray<readonly [string, number]>;
+  }>;
+}) {
+  return (
+    <section aria-label={label} className="grid gap-3 sm:grid-cols-2">
+      {groups.map((g) => (
+        <div key={g.format} className="border border-corp-line bg-white p-4">
+          <h4 className="font-semibold text-corp-ink">
+            {formatLabel[g.format]}
+            {g.rate !== null ? (
+              <span className="ml-2 text-sm font-normal text-corp-muted">{g.rate}% attended</span>
+            ) : null}
+          </h4>
+          <dl className="mt-2 space-y-1 text-sm">
+            {g.items.map(([name, value]) => (
+              <div key={name} className="flex justify-between gap-3">
+                <dt className="text-corp-text">{name}</dt>
+                <dd className="font-semibold text-corp-ink tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 /**
  * Attendance for one event, per event date (attendance requirements, 2026-10-30): the date's
  * list with QR check-in, manual marking, bulk marking for online delegates, corrections with a
@@ -194,6 +230,22 @@ export function AttendanceManager({ event }: AttendanceManagerProps) {
           {overview.overall.absent} absent · {overview.overall.pending} pending
         </span>
       </div>
+      {overview.overall.byFormat ? (
+        <FormatSummary
+          label="In person and online, overall"
+          groups={overview.overall.byFormat.map((f) => ({
+            format: f.format,
+            rate: f.rate,
+            items: [
+              ['Registered', f.registered],
+              ['Attended every day', f.attended],
+              ['Attended some days', f.partial],
+              ['Absent', f.absent],
+              ['Pending', f.pending],
+            ],
+          }))}
+        />
+      ) : null}
 
       <div role="tablist" aria-label="Event dates" className="flex flex-wrap gap-2">
         {overview.dates.map((d) => (
@@ -236,6 +288,22 @@ export function AttendanceManager({ event }: AttendanceManagerProps) {
             }
           />
         </div>
+        {counts.byFormat ? (
+          <FormatSummary
+            label={`In person and online on ${formatDateShort(date.date)}`}
+            groups={counts.byFormat.map((f) => ({
+              format: f.format,
+              rate: f.rate,
+              items: [
+                ['Registered', f.registered],
+                ['Attended', f.attended],
+                ['Partially attended', f.partial],
+                ['Absent', f.absent],
+                ['Not checked in', f.notCheckedIn],
+              ],
+            }))}
+          />
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-2">
           {canAct ? (
@@ -440,6 +508,11 @@ export function AttendanceManager({ event }: AttendanceManagerProps) {
                       </td>
                       <td className="px-3 py-2">
                         <span className="font-semibold text-corp-ink">{r.delegate.name}</span>
+                        {r.delegate.registrationStatus === 'test' ? (
+                          <span className="ml-2 border border-corp-line px-1 text-xs text-corp-muted">
+                            Test
+                          </span>
+                        ) : null}
                         <span className="block text-xs text-corp-muted">
                           {r.delegate.email}
                           {r.delegate.organisation ? ` · ${r.delegate.organisation}` : ''}

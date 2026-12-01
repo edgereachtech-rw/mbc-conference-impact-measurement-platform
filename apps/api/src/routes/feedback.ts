@@ -31,6 +31,7 @@ import { csvCell } from '../imports/service.js';
 import { organiserName } from '../mail/branding.js';
 import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
+import { figureStatuses, type FigureStatuses } from '../lib/eligible.js';
 import { HttpError } from '../lib/errors.js';
 
 interface Deps {
@@ -75,21 +76,38 @@ const questionViewOf = (q: QuestionRow): FeedbackQuestionView => ({
 });
 
 // Attendance is the day's (2026-11-07): how many delegates were checked in on the session's date.
-const SESSION_INCLUDE = {
-  eventDate: {
-    select: {
-      date: true,
-      _count: { select: { attendance: { where: { status: { in: ['attended', 'partial'] } } } } },
+// Only the delegates the event counts (2026-12-01): no test delegate unless it says so.
+const sessionInclude = (counted: FigureStatuses) =>
+  ({
+    eventDate: {
+      select: {
+        date: true,
+        _count: {
+          select: {
+            attendance: {
+              where: {
+                status: { in: ['attended', 'partial'] },
+                delegate: { registrationStatus: { in: [...counted] } },
+              },
+            },
+          },
+        },
+      },
     },
-  },
-  _count: { select: { feedbackResponses: true } },
-} satisfies Prisma.EventSessionInclude;
+    _count: {
+      select: {
+        feedbackResponses: { where: { delegate: { registrationStatus: { in: [...counted] } } } },
+      },
+    },
+  }) satisfies Prisma.EventSessionInclude;
 /**
  * A session with the event's feedback questions attached (2026-11-07): the questions are
  * recorded once per event and every session's form follows them, so they are loaded once and
  * handed to each session rather than copied onto it.
  */
-type SessionRow = Prisma.EventSessionGetPayload<{ include: typeof SESSION_INCLUDE }> & {
+type SessionRow = Prisma.EventSessionGetPayload<{
+  include: ReturnType<typeof sessionInclude>;
+}> & {
   feedbackQuestions: QuestionRow[];
 };
 const withQuestions = <T extends object>(row: T, feedbackQuestions: QuestionRow[]) => ({
@@ -160,10 +178,10 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
     if (!UUID.test(eventId)) throw new HttpError(404, 'not_found', 'Event not found.');
     const event = await prisma().event.findUnique({
       where: { id: eventId },
-      select: { id: true, name: true, status: true, timezone: true },
+      select: { id: true, name: true, status: true, timezone: true, countTestDelegates: true },
     });
     if (!event) throw new HttpError(404, 'not_found', 'Event not found.');
-    return event;
+    return { ...event, counted: figureStatuses(event) };
   }
 
   /** The event's active feedback questions, in order. */
@@ -191,12 +209,15 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
     });
     return DEFAULT_FEEDBACK_QUESTIONS.length;
   }
-  async function loadSession(eventId: string, sessionId: string): Promise<SessionRow> {
+  async function loadSession(
+    { id: eventId, counted }: { id: string; counted: FigureStatuses },
+    sessionId: string,
+  ): Promise<SessionRow> {
     if (!UUID.test(sessionId)) throw new HttpError(404, 'not_found', 'Session not found.');
     const [row, questions] = await Promise.all([
       prisma().eventSession.findFirst({
         where: { id: sessionId, eventId },
-        include: SESSION_INCLUDE,
+        include: sessionInclude(counted),
       }),
       eventQuestions(eventId),
     ]);
@@ -212,7 +233,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
     const [rows, questions] = await Promise.all([
       prisma().eventSession.findMany({
         where: { eventId: event.id },
-        include: SESSION_INCLUDE,
+        include: sessionInclude(event.counted),
         orderBy: [{ eventDate: { date: 'asc' } }, { startTime: 'asc' }, { createdAt: 'asc' }],
       }),
       eventQuestions(event.id),
@@ -231,7 +252,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
     async (req, res) => {
       const principal = requireAdmin(res);
       const event = await loadEvent(String(req.params.eventId));
-      const session = await loadSession(event.id, String(req.params.sessionId));
+      const session = await loadSession(event, String(req.params.sessionId));
       const input = req.body as z.infer<typeof feedbackSettingsSchema>;
       const at = clock();
       const updated = await prisma().$transaction(async (tx) => {
@@ -242,7 +263,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
             feedbackEnabled: input.enabled,
             feedbackCode: session.feedbackCode ?? (input.enabled ? newFeedbackCode() : null),
           },
-          include: SESSION_INCLUDE,
+          include: sessionInclude(event.counted),
         });
         const seeded = input.enabled ? await ensureEventQuestions(tx, event.id) : 0;
         await audit(tx, {
@@ -270,7 +291,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
   router.post('/events/:eventId/feedback/sessions/:sessionId/open', guard, async (req, res) => {
     const principal = requireAdmin(res);
     const event = await loadEvent(String(req.params.eventId));
-    const session = await loadSession(event.id, String(req.params.sessionId));
+    const session = await loadSession(event, String(req.params.sessionId));
     if (!session.feedbackEnabled) {
       throw new HttpError(409, 'feedback_disabled', 'Enable feedback for this session first.');
     }
@@ -281,7 +302,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
         await tx.eventSession.update({
           where: { id: session.id },
           data: { feedbackOpenedAt: at, feedbackClosedAt: null },
-          include: SESSION_INCLUDE,
+          include: sessionInclude(event.counted),
         }),
         session.feedbackQuestions,
       );
@@ -303,7 +324,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
   router.post('/events/:eventId/feedback/sessions/:sessionId/close', guard, async (req, res) => {
     const principal = requireAdmin(res);
     const event = await loadEvent(String(req.params.eventId));
-    const session = await loadSession(event.id, String(req.params.sessionId));
+    const session = await loadSession(event, String(req.params.sessionId));
     if (windowOf(session) !== 'open') {
       throw new HttpError(409, 'feedback_not_open', 'Feedback for this session is not open.');
     }
@@ -313,7 +334,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
         await tx.eventSession.update({
           where: { id: session.id },
           data: { feedbackClosedAt: at },
-          include: SESSION_INCLUDE,
+          include: sessionInclude(event.counted),
         }),
         session.feedbackQuestions,
       );
@@ -502,10 +523,13 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
   // ---------------------------------------------------------------- admin: dashboard and export
 
   /** The latest answers per delegate, mapped to the current question versions. */
-  async function latestAnswers(session: SessionRow) {
+  async function latestAnswers(session: SessionRow, counted: FigureStatuses) {
     const [responses, allQuestions] = await Promise.all([
       prisma().sessionFeedbackResponse.findMany({
-        where: { sessionId: session.id },
+        where: {
+          sessionId: session.id,
+          delegate: { registrationStatus: { in: [...counted] } },
+        },
         select: {
           submittedAt: true,
           updatedAt: true,
@@ -535,11 +559,11 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
   }
 
   async function dashboardOf(
-    event: { id: string; name: string },
+    event: { id: string; name: string; counted: FigureStatuses },
     session: SessionRow,
     anonymised: boolean,
   ): Promise<FeedbackDashboard> {
-    const rows = await latestAnswers(session);
+    const rows = await latestAnswers(session, event.counted);
     const at = clock();
     const view = sessionViewOf(session);
     return {
@@ -573,7 +597,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
   router.get('/events/:eventId/feedback/sessions/:sessionId/dashboard', guard, async (req, res) => {
     const principal = requireAdmin(res);
     const event = await loadEvent(String(req.params.eventId));
-    const session = await loadSession(event.id, String(req.params.sessionId));
+    const session = await loadSession(event, String(req.params.sessionId));
     const anonymised = String(req.query.anonymised ?? '') === 'true';
     const dashboard = await dashboardOf(event, session, anonymised);
     await audit(prisma(), {
@@ -600,7 +624,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
       if (format !== 'csv' && format !== 'xlsx')
         throw new HttpError(404, 'not_found', 'No such format.');
       const event = await loadEvent(String(req.params.eventId));
-      const session = await loadSession(event.id, String(req.params.sessionId));
+      const session = await loadSession(event, String(req.params.sessionId));
       const anonymised = String(req.query.anonymised ?? '') === 'true';
       const d = await dashboardOf(event, session, anonymised);
       const lines: Array<Array<string | number>> = [
@@ -701,7 +725,9 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
           eventDateId: true,
           eventDate: { select: { date: true } },
           feedbackResponses: {
-            where: { delegate: { registrationStatus: { in: [...eligible()] }, ...inBatch(scope) } },
+            where: {
+              delegate: { registrationStatus: { in: [...event.counted] }, ...inBatch(scope) },
+            },
             select: {
               submittedAt: true,
               delegate: {
@@ -741,7 +767,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
           where: {
             eventDateId: dateId,
             status: { in: ['attended', 'partial'] },
-            delegate: { registrationStatus: { in: [...eligible()] }, ...inBatch(scope) },
+            delegate: { registrationStatus: { in: [...event.counted] }, ...inBatch(scope) },
           },
         }),
       );
@@ -815,7 +841,10 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
     if (!CODE.test(code)) throw new HttpError(404, 'not_found', 'This feedback link is not valid.');
     const found = await prisma().eventSession.findFirst({
       where: { feedbackCode: code, feedbackEnabled: true, event: { status: 'active' } },
-      include: { ...SESSION_INCLUDE, event: { select: { id: true, name: true, timezone: true } } },
+      include: {
+        ...sessionInclude(['active']),
+        event: { select: { id: true, name: true, timezone: true } },
+      },
     });
     if (!found) throw new HttpError(404, 'not_found', 'This feedback link is not valid.');
     const session = withQuestions(found, await eventQuestions(found.eventId));

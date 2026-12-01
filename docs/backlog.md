@@ -344,6 +344,13 @@ Consequence worth knowing: the ten seeded `test` registrations on staging no lon
 staging reports unless the switch is on. Attendance lists are unchanged — an admin has to see a
 test delegate to check them in — and invitations, reminders and onboarding still reach them.
 
+Since 2026-12-01 the same rule covers what had missed it: the attendance counts and register, the
+delegate list document, the assessment CSV and Excel files and stage summaries, session feedback,
+reflections, transfer plans and measures, support requests and follow-up counts. A test delegate
+stays listed on the attendance screen, marked Test, and is left out of its counts. A hybrid event's
+attendance screen and register also show in person and online apart: registered, attended, partly
+attended, absent and not checked in, by how each delegate registered.
+
 Found and fixed on the way: the event PATCH applied the venue/format rule to every patch, so a
 hybrid event without a venue could not change any setting at all, this one included. The rule now
 runs only when format or location is in the patch.

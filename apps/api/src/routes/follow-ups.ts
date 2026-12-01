@@ -97,7 +97,12 @@ export function followUpRouter({
           _count: {
             select: {
               questions: { where: { retiredAt: null } },
-              responses: { where: { submittedAt: { not: null } } },
+              responses: {
+                where: {
+                  submittedAt: { not: null },
+                  delegate: { registrationStatus: { in: [...counted] } },
+                },
+              },
             },
           },
         },
@@ -109,7 +114,12 @@ export function followUpRouter({
     // Invitations are counted per wave: the denominator of a response rate is who was asked.
     const invited = await prisma().assessmentInvitation.groupBy({
       by: ['stageConfigId'],
-      where: { stageConfigId: { in: rows.map((r) => r.id) }, kind: 'invitation', status: 'sent' },
+      where: {
+        stageConfigId: { in: rows.map((r) => r.id) },
+        kind: 'invitation',
+        status: 'sent',
+        delegate: { registrationStatus: { in: [...counted] } },
+      },
       _count: { _all: true },
     });
     const invitedBy = new Map(invited.map((i) => [i.stageConfigId, i._count._all]));

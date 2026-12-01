@@ -21,6 +21,7 @@ import { organiserName } from '../mail/branding.js';
 import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
 import { normaliseEmail } from '../lib/email.js';
+import { figureStatuses } from '../lib/eligible.js';
 import { HttpError } from '../lib/errors.js';
 import { delegateSearchFilter, displayOrganisation } from '../lib/organisation.js';
 
@@ -88,7 +89,8 @@ export function eventDelegateRouter({ prisma, middleware }: Deps): Router {
   const router = Router();
 
   /**
-   * The delegate list as a designed PDF or Word document (2026-11-21): everyone registered, in
+   * The delegate list as a designed PDF or Word document (2026-11-21): everyone registered
+   * (test delegates only where the event counts them, 2026-12-01), in
    * name order, with organisation, role, department, batch, format and registration status,
    * grouped by batch when the event has batches. Audited.
    */
@@ -110,6 +112,7 @@ export function eventDelegateRouter({ prisma, middleware }: Deps): Router {
               id: true,
               name: true,
               timezone: true,
+              countTestDelegates: true,
               batches: { orderBy: { order: 'asc' }, select: { id: true, name: true } },
             },
           })
@@ -119,7 +122,7 @@ export function eventDelegateRouter({ prisma, middleware }: Deps): Router {
       const delegates = await prisma().delegate.findMany({
         where: {
           eventId: event.id,
-          registrationStatus: { in: ['active', 'test', 'pending'] },
+          registrationStatus: { in: [...figureStatuses(event), 'pending'] },
           ...inBatch(scope),
         },
         select: {

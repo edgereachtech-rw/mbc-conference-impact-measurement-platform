@@ -89,6 +89,27 @@ export const attendanceRecordViewSchema = z.object({
 });
 export type AttendanceRecordView = z.infer<typeof attendanceRecordViewSchema>;
 
+/** A hybrid event's figures apart for in person and online, by registration (2026-12-01). */
+const dayByFormat = z.object({
+  format: z.enum(participationModes),
+  registered: z.number().int(),
+  attended: z.number().int(),
+  partial: z.number().int(),
+  absent: z.number().int(),
+  notCheckedIn: z.number().int(),
+  rate: z.number().nullable(),
+});
+const overallByFormat = z.object({
+  format: z.enum(participationModes),
+  registered: z.number().int(),
+  attended: z.number().int(),
+  partial: z.number().int(),
+  absent: z.number().int(),
+  pending: z.number().int(),
+  attendees: z.number().int(),
+  rate: z.number().nullable(),
+});
+
 export const attendanceDateCountsSchema = z.object({
   registered: z.number().int(),
   attended: z.number().int(),
@@ -100,6 +121,8 @@ export const attendanceDateCountsSchema = z.object({
   virtual: z.number().int(),
   /** (attended + partial) ÷ registered × 100, one decimal; null when nobody is registered. */
   rate: z.number().nullable(),
+  /** Hybrid events only. */
+  byFormat: z.array(dayByFormat).optional(),
 });
 export type AttendanceDateCounts = z.infer<typeof attendanceDateCountsSchema>;
 
@@ -122,6 +145,8 @@ export const attendanceOverviewSchema = z.object({
     /** Delegates present on at least one date (the "attendee" of backlog E6-5). */
     attendees: z.number().int(),
     rate: z.number().nullable(),
+    /** Hybrid events only. */
+    byFormat: z.array(overallByFormat).optional(),
   }),
   sessions: z.array(
     z.object({

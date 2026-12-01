@@ -302,6 +302,7 @@ export async function stageSummaryFor(
     db.assessmentResponse.findMany({
       where: {
         stageConfigId: stage.id,
+        delegate: { registrationStatus: { in: [...eligible] } },
         ...(scope ? { delegateId: { in: [...scope.delegateIds] } } : {}),
       },
       select: {
@@ -1732,7 +1733,15 @@ export function assessmentRouter({
       activeQuestions(stage.id),
       activeSections(stage.id),
       prisma().assessmentResponse.findMany({
-        where: { stageConfigId: stage.id, ...SOMETHING_SUBMITTED, delegate: inBatch(scope) },
+        // Counted delegates only, as the PDF and Word documents and the figures (2026-12-01).
+        where: {
+          stageConfigId: stage.id,
+          ...SOMETHING_SUBMITTED,
+          delegate: {
+            registrationStatus: { in: [...(await figureStatusesFor(stage.eventId))] },
+            ...inBatch(scope),
+          },
+        },
         orderBy: { submittedAt: 'asc' },
         select: {
           submittedAt: true,

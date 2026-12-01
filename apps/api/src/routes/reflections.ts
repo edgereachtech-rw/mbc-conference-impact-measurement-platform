@@ -126,13 +126,22 @@ export function reflectionRouter({ prisma, config, middleware, now }: Deps): Rou
     });
     return figureStatuses(event ?? { countTestDelegates: false });
   }
-  async function registeredCount(eventId: string) {
-    return prisma().delegate.count({
-      where: { eventId, registrationStatus: { in: [...(await figureStatusesFor(eventId))] } },
-    });
+  /** How many are counted, and how many of them submitted each activity (2026-12-01). */
+  async function figuresOf(eventId: string) {
+    const counted = { registrationStatus: { in: [...(await figureStatusesFor(eventId))] } };
+    const [registered, submitted] = await Promise.all([
+      prisma().delegate.count({ where: { eventId, ...counted } }),
+      prisma().reflectionResponse.groupBy({
+        by: ['activityId'],
+        where: { eventId, delegate: counted },
+        _count: { _all: true },
+      }),
+    ]);
+    return { registered, submitted: new Map(submitted.map((s) => [s.activityId, s._count._all])) };
   }
+  type Figures = Awaited<ReturnType<typeof figuresOf>>;
 
-  function activityViewOf(a: ActivityRow, registered: number): ReflectionActivityView {
+  function activityViewOf(a: ActivityRow, figures: Figures): ReflectionActivityView {
     return {
       id: a.id,
       eventDateId: a.eventDateId,
@@ -144,8 +153,8 @@ export function reflectionRouter({ prisma, config, middleware, now }: Deps): Rou
       publishedAt: iso(a.publishedAt),
       closedAt: iso(a.closedAt),
       questions: a.questions.map(questionViewOf),
-      submitted: a._count.responses,
-      registered,
+      submitted: figures.submitted.get(a.id) ?? 0,
+      registered: figures.registered,
     };
   }
 
@@ -161,7 +170,13 @@ export function reflectionRouter({ prisma, config, middleware, now }: Deps): Rou
 
   async function concernsOf(eventId: string): Promise<ReflectionConcern[]> {
     const answers = await prisma().reflectionAnswer.findMany({
-      where: { question: { eventId, concern: true }, response: { eventId } },
+      where: {
+        question: { eventId, concern: true },
+        response: {
+          eventId,
+          delegate: { registrationStatus: { in: [...(await figureStatusesFor(eventId))] } },
+        },
+      },
       select: {
         value: true,
         question: { select: { id: true, prompt: true } },
@@ -191,16 +206,16 @@ export function reflectionRouter({ prisma, config, middleware, now }: Deps): Rou
 
   async function listFor(eventId: string) {
     const event = await loadEvent(eventId);
-    const [activities, registered] = await Promise.all([
+    const [activities, figures] = await Promise.all([
       prisma().reflectionActivity.findMany({ where: { eventId }, include: ACTIVITY_INCLUDE }),
-      registeredCount(eventId),
+      figuresOf(eventId),
     ]);
     const byDate = new Map(activities.map((a) => [a.eventDateId, a]));
     const dates: ReflectionDateView[] = event.dates.map((d) => {
       const a = byDate.get(d.id);
       return {
         date: { id: d.id, date: isoDate(d.date) },
-        activity: a ? activityViewOf(a, registered) : null,
+        activity: a ? activityViewOf(a, figures) : null,
       };
     });
     return { dates, concerns: await concernsOf(eventId) };
@@ -251,7 +266,7 @@ export function reflectionRouter({ prisma, config, middleware, now }: Deps): Rou
         });
         return row;
       });
-      res.status(201).json({ activity: activityViewOf(created, await registeredCount(event.id)) });
+      res.status(201).json({ activity: activityViewOf(created, await figuresOf(event.id)) });
     },
   );
 
@@ -289,7 +304,7 @@ export function reflectionRouter({ prisma, config, middleware, now }: Deps): Rou
         });
         return row;
       });
-      res.json({ activity: activityViewOf(updated, await registeredCount(current.eventId)) });
+      res.json({ activity: activityViewOf(updated, await figuresOf(current.eventId)) });
     },
   );
 
@@ -341,7 +356,7 @@ export function reflectionRouter({ prisma, config, middleware, now }: Deps): Rou
       });
       return row;
     });
-    res.json({ activity: activityViewOf(updated, await registeredCount(current.eventId)) });
+    res.json({ activity: activityViewOf(updated, await figuresOf(current.eventId)) });
   }
   router.post('/events/:eventId/reflections/:activityId/publish', guard, (req, res) =>
     transition(req, res, 'published'),
@@ -554,7 +569,7 @@ export function reflectionRouter({ prisma, config, middleware, now }: Deps): Rou
         });
       });
       const fresh = await loadActivity(activity.eventId, activity.id);
-      res.json({ activity: activityViewOf(fresh, await registeredCount(activity.eventId)) });
+      res.json({ activity: activityViewOf(fresh, await figuresOf(activity.eventId)) });
     },
   );
 
@@ -579,7 +594,12 @@ export function reflectionRouter({ prisma, config, middleware, now }: Deps): Rou
         orderBy: [{ name: 'asc' }],
       }),
       prisma().reflectionResponse.findMany({
-        where: { activityId: activity.id },
+        where: {
+          activityId: activity.id,
+          delegate: {
+            registrationStatus: { in: [...(await figureStatusesFor(activity.eventId))] },
+          },
+        },
         select: {
           submittedAt: true,
           delegate: { select: DELEGATE_SELECT },
@@ -597,7 +617,7 @@ export function reflectionRouter({ prisma, config, middleware, now }: Deps): Rou
     const currentByKey = new Map(activity.questions.map((q) => [q.questionKey, q.id]));
     const responded = new Set(responses.map((r) => r.delegate.id));
     const result: ReflectionResponses = {
-      activity: activityViewOf(activity, registered.length),
+      activity: activityViewOf(activity, await figuresOf(activity.eventId)),
       rows: responses.map((r) => ({
         delegate: r.delegate,
         submittedAt: r.submittedAt.toISOString(),
