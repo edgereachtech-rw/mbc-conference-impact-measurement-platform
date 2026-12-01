@@ -122,6 +122,17 @@ describe('email templates', () => {
     expect(text).not.toContain('It works once');
   });
 
+  it('shows the configured contact address in the footer (2026-12-01)', () => {
+    const { html, text } = renderMagicLink(branding, {
+      signInUrl: 'https://x.example/a',
+      expiresInMinutes: 15,
+    });
+    expect(html).toContain(`href="mailto:${branding.contactEmail}"`);
+    expect(html).toContain(`>${branding.contactEmail}</a>`);
+    expect(text).toContain(`Questions? Write to ${branding.contactEmail}`);
+    expect(html + text).not.toContain('support@');
+  });
+
   it('formats expiry windows for humans', () => {
     expect(
       renderMagicLink(branding, { signInUrl: 'https://x.example/a', expiresInMinutes: 1 }).text,
