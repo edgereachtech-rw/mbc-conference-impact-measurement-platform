@@ -199,6 +199,70 @@ export function renderAdminMessage(
   });
 }
 
+// ------------------------------------------------------------------ action start day (2026-12-02)
+
+export interface ActionStartInput {
+  recipientName?: string;
+  actionName: string;
+  firstStep?: string;
+  /** The planned start date, in words. */
+  startOn: string;
+  /** Absolute link to the delegate's plan page. */
+  planUrl: string;
+}
+
+/**
+ * Sent once on the day a delegate planned to start an action that is still "Not yet started"
+ * (2026-12-02). Like the reminders it asks for nothing: where the action stands is asked in the
+ * follow-ups. It says the date can be moved on the plan page.
+ */
+export function renderActionStart(
+  branding: EmailBranding,
+  input: ActionStartInput,
+  custom?: EmailCustomisation | null,
+): RenderedEmail {
+  const values = {
+    ...recipientValues(branding, input.recipientName),
+    actionName: input.actionName,
+    firstStep: input.firstStep ?? '',
+    startDate: input.startOn,
+  };
+  const w = wordingOf(
+    {
+      subject: `Today you planned to start: ${input.actionName}`,
+      title: 'Your planned start day',
+      intro: [
+        `In your ${branding.eventName} Transfer Plan you chose ${input.startOn} to start this action:`,
+      ],
+      closing: [
+        'Nothing is needed from you now. If the start has moved, choose the new date on your plan page. Where the action stands is asked in your follow-ups.',
+      ],
+      buttonLabel: 'Open my plan',
+    },
+    custom,
+    values,
+  );
+  const paragraphs = [greetingOf(input.recipientName), ...w.intro, input.actionName];
+  if (input.firstStep) paragraphs.push(`First step: ${input.firstStep}`);
+  return {
+    ...renderCustomisable(
+      branding,
+      {
+        subject: w.subject,
+        preheader: 'The day you planned to start an action.',
+        eyebrow: 'Transfer plan',
+        title: w.title,
+        paragraphs,
+        button: { label: w.buttonLabel, url: input.planUrl },
+        notes: w.closing,
+      },
+      custom,
+      values,
+    ),
+    parts: w.parts,
+  };
+}
+
 // ------------------------------------------------------------------ transfer plan reminder (E12)
 
 export interface TransferPlanReminderInput {

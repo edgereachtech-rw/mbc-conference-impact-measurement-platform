@@ -18,6 +18,7 @@ import {
   measuresSaveSchema,
   addDaysTo,
   dateIn,
+  startDatePassed,
   IMPACT_CHECK_DAYS,
   IMPACT_CHECK_ROUNDS,
   impactCheckAnswerSchema,
@@ -1283,6 +1284,7 @@ export function transferPlanRouter({
             title: true,
             isPriority: true,
             progressStatus: true,
+            startOn: true,
             measureStatus: true,
             reminderFrequency: true,
             measures: { select: { baselineValue: true, actualValue: true } },
@@ -1292,6 +1294,7 @@ export function transferPlanRouter({
       },
       orderBy: [{ updatedAt: 'desc' }, { sequence: 'asc' }],
     });
+    const today = dateIn(clock(), event.timezone);
     // One row per plan (2026-11-06): a delegate with several plans appears once per plan.
     const items: TransferPlanListItem[] = plans.map((p) => {
       const progress = Object.fromEntries(actionProgressStatuses.map((s) => [s, 0])) as Record<
@@ -1325,6 +1328,11 @@ export function transferPlanRouter({
         ticked: (p.checklist as PlanChecklist | null)?.ticked ?? [],
         progress,
         remindersOn: p.actions.filter((a) => a.reminderFrequency !== 'none').length,
+        startPassed:
+          p.status === 'completed'
+            ? 0
+            : p.actions.filter((a) => startDatePassed({ ...a, startOn: isoDate(a.startOn) }, today))
+                .length,
         measures,
         evidence: evidenceCounts(p.actions.flatMap((a) => a.evidenceRecords)),
       };

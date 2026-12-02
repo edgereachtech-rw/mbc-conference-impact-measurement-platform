@@ -1235,6 +1235,8 @@ export const transferPlanListItemSchema = z.object({
   progress: z.record(z.enum(actionProgressStatuses), z.number().int()),
   /** Actions with a reminder switched on (reminders are per action since 2026-11-11). */
   remindersOn: z.number().int(),
+  /** Actions whose start date passed while still not started (2026-12-02; startDatePassed). */
+  startPassed: z.number().int().optional(),
   /** The actions by what their measures say (see summariseMeasures). */
   measures: z.record(z.enum(measureSummaries), z.number().int()),
   /** Evidence records on the plan's actions, by how they are supported. */
@@ -1453,6 +1455,24 @@ export function planCompletionGaps(
     if (missing.length) gaps.push({ actionId: a.id, action: a.action, missing });
   }
   return gaps;
+}
+
+/**
+ * An action whose planned start date has passed while it is still "Not yet started"
+ * (2026-12-02). Only the follow-ups record where an action stands (decision 2026-11-11), so this
+ * flags the date and never changes the status: the delegate can move the date, and the organisers
+ * can see whom to follow up. `today` is the date in the event's timezone (dateIn).
+ */
+export function startDatePassed(
+  a: { action: string; startOn: string | null; progressStatus: ActionProgressStatus },
+  today: string,
+): boolean {
+  return (
+    a.action.trim() !== '' &&
+    a.progressStatus === 'not_started' &&
+    a.startOn !== null &&
+    a.startOn < today
+  );
 }
 
 /** True when some action carries a recorded result: a measure's actual value, or results on a progress record. */

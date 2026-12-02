@@ -374,6 +374,19 @@ describe('TransferPlanPanel', () => {
     expect(screen.queryByText(/could not be loaded/)).toBeNull();
   });
 
+  it('flags a start date that has passed and offers a new date, never a status', async () => {
+    stub(plan({ plan: { ...plan().plan, actions: [action()] } }));
+    const user = userEvent.setup();
+    render(<Harness planId={PLAN} />);
+    const card = await screen.findByRole('article', { name: 'Brief stakeholders' });
+    const note = within(card).getByRole('note');
+    expect(note.textContent).toMatch(/Your planned start date, .*, has passed/);
+    expect(note.textContent).toMatch(/asked in your follow-ups/);
+    await user.click(within(note).getByRole('button', { name: 'Choose a new date' }));
+    expect(document.activeElement).toBe(within(card).getByLabelText('When do you plan to start?'));
+    expect(within(card).queryByRole('button', { name: 'I have started' })).toBeNull();
+  });
+
   it('shows the progress history from the follow-ups and asks for no status on the plan page', async () => {
     stub(
       plan({

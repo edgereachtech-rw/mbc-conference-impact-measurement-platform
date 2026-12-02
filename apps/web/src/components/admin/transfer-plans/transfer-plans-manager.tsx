@@ -13,6 +13,8 @@ import {
   planOutcomeLabels,
   planTitleOf,
   reminderFrequencyLabels,
+  dateIn,
+  startDatePassed,
   transferPlanStatusLabels,
   type ActionProgressStatus,
   type EventDetail,
@@ -43,10 +45,10 @@ import { formatDateShort, formatInstant } from '@/lib/events';
 import { describeError } from '@/lib/imports';
 import { downloadWorkbook, workbookProblem } from '@/lib/workbook';
 
-import { MeasuresReport } from './measures-report';
-
 interface TransferPlansManagerProps {
   event: EventDetail;
+  /** The plans with their figures, or the sessions and reference questions (2026-12-02). */
+  section: 'plans' | 'settings';
 }
 
 interface ListResponse {
@@ -73,7 +75,7 @@ interface ReferencesResponse {
  * references, and every delegate's plan with its progress; one plan in full, current or as
  * submitted, with its history. Admins only; the API audits every plan viewed.
  */
-export function TransferPlansManager({ event }: TransferPlansManagerProps) {
+export function TransferPlansManager({ event, section }: TransferPlansManagerProps) {
   const [list, setList] = useState<ListResponse | null>(null);
   const [refs, setRefs] = useState<ReferencesResponse | null>(null);
   const [error, setError] = useState<{ message: string; requestId?: string } | null>(null);
@@ -82,6 +84,8 @@ export function TransferPlansManager({ event }: TransferPlansManagerProps) {
   const [status, setStatus] = useState<'all' | 'draft' | 'submitted' | 'completed'>('all');
   const [search, setSearch] = useState('');
   const [progressFilter, setProgressFilter] = useState<'all' | ActionProgressStatus>('all');
+  /** Only plans with an action whose start date passed while not started (2026-12-02). */
+  const [lateOnly, setLateOnly] = useState(false);
   /** The plan being read: a delegate may have several (2026-11-06). */
   const [viewing, setViewing] = useState<{ delegateId: string; planId: string } | null>(null);
   const [exportProblem, setExportProblem] = useState<string | null>(null);
@@ -142,12 +146,15 @@ export function TransferPlansManager({ event }: TransferPlansManagerProps) {
     0,
   );
   const actions = list.plans.reduce((n, p) => n + p.actions, 0);
-  const reminders = list.plans.filter((p) => p.remindersOn > 0).length;
-  const withResult = list.plans.reduce((n, p) => n + (p.measures?.with_result ?? 0), 0);
+  const late = list.plans.reduce((n, p) => n + (p.startPassed ?? 0), 0);
+  const lateDelegates = new Set(
+    list.plans.filter((p) => (p.startPassed ?? 0) > 0).map((p) => p.delegate.id),
+  ).size;
   const needle = search.trim().toLowerCase();
   const rows = list.plans.filter((p) => {
     if (status !== 'all' && p.status !== status) return false;
     if (progressFilter !== 'all' && !(p.progress[progressFilter] > 0)) return false;
+    if (lateOnly && !(p.startPassed ?? 0)) return false;
     if (!needle) return true;
     return [
       p.delegate.name,
@@ -174,6 +181,7 @@ export function TransferPlansManager({ event }: TransferPlansManagerProps) {
       ...measureSummaries.map((s) => `Actions: ${measureSummaryLabels[s].toLowerCase()}`),
       ...evidenceSupports.map((s) => `Evidence ${evidenceSupportLabels[s].toLowerCase()}`),
       'Actions with a reminder',
+      'Start dates passed',
       'Updated at',
     ];
     // Counts stay numbers so the spreadsheet can total and chart them without retyping.
@@ -190,6 +198,7 @@ export function TransferPlansManager({ event }: TransferPlansManagerProps) {
       ...measureSummaries.map((s) => p.measures?.[s] ?? 0),
       ...evidenceSupports.map((s) => p.evidence?.[s] ?? 0),
       p.remindersOn,
+      p.startPassed ?? 0,
       p.updatedAt,
     ]);
     setExportProblem(null);
@@ -202,6 +211,49 @@ export function TransferPlansManager({ event }: TransferPlansManagerProps) {
     } catch (err) {
       setExportProblem(workbookProblem(err));
     }
+  }
+
+  if (section === 'settings') {
+    return (
+      <div className="space-y-6">
+        <Panel>
+          <h3 className="font-semibold text-corp-ink">Transfer Planning sessions</h3>
+          {list.sessions.length === 0 ? (
+            <p className="mt-1 text-sm text-corp-muted">
+              No session of type Transfer Planning is scheduled, so delegates can submit at any
+              time. Add the sessions under Sessions and schedule and mark the final one there.
+            </p>
+          ) : (
+            <ul className="mt-2 space-y-1 text-sm text-corp-text">
+              {list.sessions.map((s) => (
+                <li key={s.id} className="flex flex-wrap items-center gap-2">
+                  <span>
+                    {formatDateShort(s.date)}, {s.startTime}–{s.endTime}: {s.title}
+                  </span>
+                  {s.isFinal ? (
+                    <StatusPill tone="positive">Submission opens here</StatusPill>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+        <ReferencesPanel
+          eventId={event.id}
+          refs={refs}
+          readOnly={readOnly}
+          onSaved={(references) => {
+            setRefs({ ...refs, references });
+            setNotice('Reference questions saved.');
+          }}
+        />
+        {notice ? (
+          <p role="status" className="text-sm font-semibold text-corp-green-text">
+            {notice}
+          </p>
+        ) : null}
+      </div>
+    );
   }
 
   return (
@@ -224,53 +276,12 @@ export function TransferPlansManager({ event }: TransferPlansManagerProps) {
           hint={`of ${actions} planned actions, in their latest status`}
         />
         <StatTile
-          label="Reminders on"
-          value={reminders}
-          hint="Delegates with a reminder on at least one action"
-        />
-        <StatTile
-          label="Actions with a result"
-          value={withResult}
-          hint="A measure with an actual result; self-reported unless marked supported"
+          label="Start date passed"
+          value={late}
+          tone={late > 0 ? 'attention' : 'neutral'}
+          hint={`Actions still not started after their start date, by ${lateDelegates} delegate${lateDelegates === 1 ? '' : 's'}`}
         />
       </div>
-
-      <Panel>
-        <h3 className="font-semibold text-corp-ink">Transfer Planning sessions</h3>
-        {list.sessions.length === 0 ? (
-          <p className="mt-1 text-sm text-corp-muted">
-            No session of type Transfer Planning is scheduled, so delegates can submit at any time.
-            Add the sessions under Sessions and schedule and mark the final one there.
-          </p>
-        ) : (
-          <ul className="mt-2 space-y-1 text-sm text-corp-text">
-            {list.sessions.map((s) => (
-              <li key={s.id} className="flex flex-wrap items-center gap-2">
-                <span>
-                  {formatDateShort(s.date)}, {s.startTime}–{s.endTime}: {s.title}
-                </span>
-                {s.isFinal ? <StatusPill tone="positive">Submission opens here</StatusPill> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-
-      <ReferencesPanel
-        eventId={event.id}
-        refs={refs}
-        readOnly={readOnly}
-        onSaved={(references) => {
-          setRefs({ ...refs, references });
-          setNotice('Reference questions saved.');
-        }}
-      />
-
-      {notice ? (
-        <p role="status" className="text-sm font-semibold text-corp-green-text">
-          {notice}
-        </p>
-      ) : null}
 
       <Panel flush>
         <div className="flex flex-col gap-3 border-b border-corp-line p-4 md:flex-row md:items-end">
@@ -321,6 +332,15 @@ export function TransferPlansManager({ event }: TransferPlansManagerProps) {
               ))}
             </NativeSelect>
           </div>
+          <label className="flex min-h-tap items-center gap-2 text-sm text-corp-ink md:self-end">
+            <input
+              type="checkbox"
+              checked={lateOnly}
+              onChange={(e) => setLateOnly(e.target.checked)}
+              className="size-5 accent-corp-green"
+            />
+            Start date passed
+          </label>
           <button
             type="button"
             onClick={() => void exportWorkbook()}
@@ -374,9 +394,7 @@ export function TransferPlansManager({ event }: TransferPlansManagerProps) {
                   {commitmentMode ? <th className="px-4 py-2">Training</th> : null}
                   <th className="px-4 py-2">{commitmentMode ? 'Commitment' : 'First priority'}</th>
                   <th className="px-4 py-2">Progress</th>
-                  <th className="px-4 py-2">Business measures and evidence</th>
-                  <th className="px-4 py-2">Reminders</th>
-                  <th className="px-4 py-2">Updated</th>
+                  <th className="px-4 py-2">Start date passed</th>
                   <th className="px-4 py-2">
                     <span className="sr-only">Open</span>
                   </th>
@@ -410,6 +428,9 @@ export function TransferPlansManager({ event }: TransferPlansManagerProps) {
                           {formatInstant(p.submittedAt, event.timezone)}
                         </p>
                       ) : null}
+                      <p className="mt-1 text-xs text-corp-muted">
+                        Updated {formatInstant(p.updatedAt, event.timezone)}
+                      </p>
                     </td>
                     {commitmentMode ? (
                       <td className="max-w-xs px-4 py-2 text-corp-text">
@@ -431,26 +452,14 @@ export function TransferPlansManager({ event }: TransferPlansManagerProps) {
                         .map((s) => `${p.progress[s]} ${actionProgressLabels[s].toLowerCase()}`)
                         .join(' · ') || '—'}
                     </td>
-                    <td className="px-4 py-2 text-xs text-corp-text">
-                      {measureSummaries
-                        .filter((s) => (p.measures?.[s] ?? 0) > 0)
-                        .map((s) => `${p.measures[s]} ${measureSummaryLabels[s].toLowerCase()}`)
-                        .join(' · ') || '—'}
-                      <p className="text-corp-muted">
-                        Evidence:{' '}
-                        {evidenceSupports
-                          .filter((s) => (p.evidence?.[s] ?? 0) > 0)
-                          .map((s) => `${p.evidence[s]} ${evidenceSupportLabels[s].toLowerCase()}`)
-                          .join(', ') || 'none'}
-                      </p>
-                    </td>
-                    <td className="px-4 py-2 text-corp-text">
-                      {p.remindersOn === 0
-                        ? 'None'
-                        : `On ${p.remindersOn} action${p.remindersOn === 1 ? '' : 's'}`}
-                    </td>
-                    <td className="px-4 py-2 text-xs text-corp-muted">
-                      {formatInstant(p.updatedAt, event.timezone)}
+                    <td className="px-4 py-2">
+                      {p.startPassed ? (
+                        <StatusPill tone="attention">
+                          {p.startPassed} action{p.startPassed === 1 ? '' : 's'}
+                        </StatusPill>
+                      ) : (
+                        <span className="text-corp-muted">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-2 text-right">
                       <button
@@ -468,8 +477,6 @@ export function TransferPlansManager({ event }: TransferPlansManagerProps) {
           </TableScroll>
         )}
       </Panel>
-
-      <MeasuresReport eventId={event.id} slug={event.slug} />
 
       {viewing ? (
         <PlanDialog
@@ -609,6 +616,7 @@ function PlanDialog({
   const [detail, setDetail] = useState<TransferPlanAdminDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<'current' | 'submitted'>('current');
+  const today = dateIn(new Date(), timezone);
 
   useEffect(() => {
     let cancelled = false;
@@ -713,10 +721,34 @@ function PlanDialog({
           {plan.actions.length === 0 ? (
             <p className="text-corp-muted">No action written yet.</p>
           ) : (
-            <ol className="space-y-4">
+            // One line per action, opened on demand (2026-12-02): every field of every action
+            // at once made the plan hard to read.
+            <ol className="space-y-2">
               {plan.actions.map((a, i) => (
-                <li key={a.id} className="border border-corp-line p-3">
-                  <ActionSummary action={a} index={i} timezone={timezone} />
+                <li key={a.id} className="border border-corp-line">
+                  <details>
+                    <summary className="flex min-h-tap cursor-pointer flex-wrap items-center gap-2 p-3">
+                      <span className="font-semibold text-corp-ink">
+                        {i + 1}. {a.title.trim() || a.action.trim() || 'No action written'}
+                      </span>
+                      {a.isPriority ? (
+                        <StatusPill tone="positive">First priority</StatusPill>
+                      ) : null}
+                      <StatusPill tone="neutral">
+                        {actionProgressLabels[a.progressStatus]}
+                      </StatusPill>
+                      {view === 'current' &&
+                      detail.plan.status !== 'completed' &&
+                      startDatePassed(a, today) ? (
+                        <StatusPill tone="attention">
+                          Start date passed ({formatDateShort(a.startOn!)})
+                        </StatusPill>
+                      ) : null}
+                    </summary>
+                    <div className="border-t border-corp-line p-3">
+                      <ActionSummary action={a} timezone={timezone} />
+                    </div>
+                  </details>
                 </li>
               ))}
             </ol>
@@ -749,25 +781,13 @@ function PlanDialog({
   );
 }
 
-function ActionSummary({
-  action,
-  index,
-  timezone,
-}: {
-  action: PlanActionView;
-  index: number;
-  timezone: string;
-}) {
+function ActionSummary({ action, timezone }: { action: PlanActionView; timezone: string }) {
   const fields = Object.keys(planActionFieldLabels) as Array<keyof typeof planActionFieldLabels>;
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="font-semibold text-corp-ink">
-          {index + 1}. {action.action.trim() || 'No action written'}
-        </p>
-        {action.isPriority ? <StatusPill tone="positive">First priority</StatusPill> : null}
-        <StatusPill tone="neutral">{actionProgressLabels[action.progressStatus]}</StatusPill>
-      </div>
+      {action.title.trim() && action.action.trim() ? (
+        <p className="font-semibold text-corp-ink">{action.action}</p>
+      ) : null}
       {action.reminder && action.reminder.frequency !== 'none' ? (
         <p className="text-xs text-corp-muted">
           Reminder: {reminderFrequencyLabels[action.reminder.frequency]}

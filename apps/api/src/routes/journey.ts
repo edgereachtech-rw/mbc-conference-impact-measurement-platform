@@ -8,6 +8,8 @@ import {
   type Journey,
   reflectionWindowState,
   transferPlanVisible,
+  dateIn,
+  startDatePassed,
 } from '@mbc/shared';
 import { Router } from 'express';
 
@@ -143,6 +145,7 @@ export function journeyRouter({ prisma, config, middleware, now }: Deps): Router
                 action: true,
                 isPriority: true,
                 progressStatus: true,
+                startOn: true,
                 reminderFrequency: true,
                 nextReminderAt: true,
                 measures: { select: { actualValue: true } },
@@ -255,6 +258,15 @@ export function journeyRouter({ prisma, config, middleware, now }: Deps): Router
               ),
               evidence: plan.actions.reduce((n, a) => n + a._count.evidenceRecords, 0),
               reminders: plan.actions.filter((a) => a.reminderFrequency !== 'none').length,
+              startPassed:
+                plan.status === 'completed'
+                  ? 0
+                  : plan.actions.filter((a) =>
+                      startDatePassed(
+                        { ...a, startOn: a.startOn?.toISOString().slice(0, 10) ?? null },
+                        dateIn(clock(), delegate.event.timezone),
+                      ),
+                    ).length,
               nextReminderAt:
                 plan.actions
                   .map((a) => a.nextReminderAt)

@@ -919,6 +919,8 @@ model TransferPlanAction {
   opportunity       String               @default("")
   firstStep         String               @default("") @map("first_step")
   startOn           DateTime?            @map("start_on") @db.Date
+  /// The start date the one start-day email was sent for (2026-12-02); a new date gets its own.
+  startNoticeFor    DateTime?            @map("start_notice_for") @db.Date
   targetOn          DateTime?            @map("target_on") @db.Date
   stakeholders      String               @default("")
   support           String               @default("")

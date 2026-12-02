@@ -138,10 +138,29 @@ export function nextSteps(journey: Journey): NextStep[] {
       started,
     });
   };
-  if (journey.transferPlanPosition === 'before_closing') plan();
+  // A planned start date that has passed while the action is still not started (2026-12-02):
+  // the delegate may move the date; where the action stands is asked in the follow-ups.
+  const late = () => {
+    const n = journey.plan?.startPassed ?? 0;
+    if (journey.transferPlanHidden || n === 0 || journey.plan?.status === 'completed') return;
+    steps.push({
+      key: 'transfer-plan-start',
+      label: n === 1 ? 'A planned start date has passed' : `${n} planned start dates have passed`,
+      hint: 'If an action has moved, choose its new start date on your plan.',
+      tab: 'transfer-plan',
+      started: true,
+    });
+  };
+  if (journey.transferPlanPosition === 'before_closing') {
+    plan();
+    late();
+  }
   assessments('end_of_conference');
   assessments('follow_up');
-  if (journey.transferPlanPosition !== 'before_closing') plan();
+  if (journey.transferPlanPosition !== 'before_closing') {
+    plan();
+    late();
+  }
 
   return steps;
 }

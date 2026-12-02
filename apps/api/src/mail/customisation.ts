@@ -16,6 +16,7 @@ import type { MailConfig } from './config.js';
 import {
   renderFollowUpInvitation,
   renderImpactCheck,
+  renderActionStart,
   renderInvitation,
   renderSessionFeedback,
   renderCommitmentReminder,
@@ -178,6 +179,18 @@ export function renderSample(
           firstStep: 'Book the first review for the second week of December',
           targetOn: '15 January 2027',
           frequency: 'weekly',
+          planUrl: `${base}/account`,
+        },
+        custom,
+      );
+    case 'action_start':
+      return renderActionStart(
+        branding,
+        {
+          recipientName,
+          actionName: 'Run a monthly transfer review with my team',
+          firstStep: 'Book the first review for the second week of December',
+          startOn: '7 December 2026',
           planUrl: `${base}/account`,
         },
         custom,

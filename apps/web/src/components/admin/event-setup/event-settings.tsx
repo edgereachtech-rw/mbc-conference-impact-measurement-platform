@@ -17,15 +17,12 @@ import { FeedbackManager } from '@/components/admin/feedback/feedback-manager';
 import { ReflectionsManager } from '@/components/admin/reflections/reflections-manager';
 import { ReportWorkspace } from '@/components/admin/reports/report-workspace';
 import { SupportManager } from '@/components/admin/support/support-manager';
-import { FollowUpsSection } from '@/components/admin/transfer-plans/follow-ups-section';
-import { TransferPlansManager } from '@/components/admin/transfer-plans/transfer-plans-manager';
+import { TransferPlansTab } from '@/components/admin/transfer-plans/transfer-plans-tab';
 import { consoleButton } from '@/components/console/page';
 import { apiFetch } from '@/lib/api';
 import { TabStrip, useTabState } from '@/components/console/tabs';
 import { SignInLinkSetting } from './sign-in-link-setting';
 import { TestDelegatesSetting } from './test-delegates-setting';
-import { TransferPlanModeSetting } from './transfer-plan-mode-setting';
-import { TransferPlanVisibilitySetting } from './transfer-plan-visibility-setting';
 import { describeError } from '@/lib/imports';
 
 import { AssessmentConfig } from './assessment-config';
@@ -254,10 +251,7 @@ export function EventSettings({ initialEvent }: EventSettingsProps) {
           {tab === 'feedback' ? <FeedbackManager event={event} /> : null}
           {tab === 'transfer-plans' ? (
             <div className="space-y-8">
-              <TransferPlanModeSetting event={event} onSaved={saved} />
-              <TransferPlanVisibilitySetting event={event} onSaved={saved} />
-              <TransferPlansManager event={event} />
-              <FollowUpsSection event={event} onSaved={saved} />
+              <TransferPlansTab event={event} onSaved={saved} />
             </div>
           ) : null}
           {tab === 'support' ? (

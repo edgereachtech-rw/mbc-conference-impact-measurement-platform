@@ -84,6 +84,7 @@ const plans: TransferPlanListItem[] = [
     updatedAt: '2026-11-24T09:00:00.000Z',
     progress: { ...progress, applied: 1, not_started: 1 },
     remindersOn: 1,
+    startPassed: 1,
     measures: { ...measureCounts, with_result: 1, none: 1 },
     evidence: { self_reported: 1, supported: 0 },
   },
@@ -265,12 +266,16 @@ describe('TransferPlansManager', () => {
   it('counts plans and applied actions, lists them with filters, and opens one plan with its versions', async () => {
     const calls = stub();
     const user = userEvent.setup();
-    render(<TransferPlansManager event={event} />);
+    render(<TransferPlansManager event={event} section="plans" />);
     expect(await screen.findByText('Plans started')).toBeTruthy();
     expect(screen.getByText('Plans started').nextElementSibling?.textContent).toBe('2');
     expect(screen.getByText('Plans submitted').nextElementSibling?.textContent).toBe('1');
     expect(screen.getByText('Actions applied').nextElementSibling?.textContent).toBe('1');
-    expect(screen.getByText('Submission opens here')).toBeTruthy();
+    // The sessions and reference questions are under Settings (2026-12-02).
+    expect(screen.queryByText('Submission opens here')).toBeNull();
+    expect(
+      screen.getByText('Start date passed', { selector: 'p' }).nextElementSibling?.textContent,
+    ).toBe('1');
     expect(screen.getAllByRole('row')).toHaveLength(3);
     expect(screen.getByText('1 not yet started · 1 applied')).toBeTruthy();
 
@@ -281,6 +286,11 @@ describe('TransferPlansManager', () => {
     await user.selectOptions(screen.getByLabelText('With an action'), 'applied');
     expect(screen.getAllByRole('row')).toHaveLength(2);
     expect(screen.getByText('Dee Legate')).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText('With an action'), 'all');
+    await user.click(screen.getByRole('checkbox', { name: 'Start date passed' }));
+    expect(screen.getAllByRole('row')).toHaveLength(2);
+    expect(screen.queryByText('Ada Other')).toBeNull();
+    expect(screen.getByText('1 action')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: 'View' }));
     const dialog = await screen.findByRole('dialog', { name: 'Dee Legate' });
@@ -299,7 +309,8 @@ describe('TransferPlansManager', () => {
   it('saves which pre-event questions come back as references', async () => {
     const calls = stub();
     const user = userEvent.setup();
-    render(<TransferPlansManager event={event} />);
+    render(<TransferPlansManager event={event} section="settings" />);
+    expect(await screen.findByText('Submission opens here')).toBeTruthy();
     const learn = await screen.findByLabelText(/What would you like to learn or gain/);
     expect((learn as HTMLInputElement).checked).toBe(true);
     expect(learn.closest('label')?.textContent).toMatch(/Expectation/);

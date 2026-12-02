@@ -19,6 +19,7 @@ import type { MailConfig } from '../mail/config.js';
 import type { Mailer } from '../mail/mailer.js';
 import {
   renderCommitmentReminder,
+  renderActionStart,
   renderImpactCheck,
   renderTransferPlanReminder,
 } from '../mail/templates/index.js';
@@ -196,7 +197,148 @@ export async function sendDueTransferPlanReminders(deps: ReminderDeps) {
   }
   if (due.length) deps.logger.info({ due: due.length, sent, failed }, 'transfer plan reminders');
   const checks = await sendDueImpactChecks(deps, at);
-  return { due: due.length, sent, failed, impactChecks: checks };
+  const startNotices = await sendDueStartNotices(deps, at);
+  return { due: due.length, sent, failed, impactChecks: checks, startNotices };
+}
+
+/** The hour of an instant in a timezone, 0-23. */
+function hourIn(at: Date, timezone: string): number {
+  try {
+    return Number(
+      new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: timezone })
+        .format(at)
+        .slice(0, 2),
+    );
+  } catch {
+    return at.getUTCHours();
+  }
+}
+
+/** Start-day emails go from this hour, in the event's timezone. */
+const START_NOTICE_HOUR = 9;
+/** A start day missed while the worker was down is still sent this many days later, not after. */
+const START_NOTICE_GRACE_DAYS = 2;
+
+/**
+ * The one email on an action's planned start day (2026-12-02), when the action is still "Not yet
+ * started": from 09:00 in the event's timezone, once per start date (a new date gets its own),
+ * marked before the send so a crash cannot repeat it. The same conditions as the reminders: the
+ * plan is not completed, Transfer Planning is shown, the event is active and the delegate is
+ * registered. It asks for nothing; dates already past when the plan was saved are not emailed.
+ */
+async function sendDueStartNotices(deps: ReminderDeps, at: Date) {
+  const prisma = deps.prisma();
+  // Every zone's today lies within a day of UTC's; the exact day is checked per event below.
+  const from = new Date(at.getTime() - (START_NOTICE_GRACE_DAYS + 1) * 86_400_000);
+  const to = new Date(at.getTime() + 86_400_000);
+  const candidates = await prisma.transferPlanAction.findMany({
+    where: {
+      startOn: { gte: from, lte: to },
+      progressStatus: 'not_started',
+      action: { not: '' },
+      plan: {
+        status: { not: 'completed' },
+        event: {
+          status: 'active',
+          OR: [
+            { transferPlanVisibility: 'shown' },
+            { transferPlanVisibility: 'scheduled', transferPlanShownFrom: { lte: at } },
+          ],
+        },
+        delegate: { registrationStatus: { in: ['active', 'test'] } },
+      },
+    },
+    include: {
+      plan: {
+        select: {
+          id: true,
+          event: {
+            select: {
+              id: true,
+              name: true,
+              startsOn: true,
+              endsOn: true,
+              timezone: true,
+              location: true,
+            },
+          },
+          delegate: { select: { name: true, email: true } },
+        },
+      },
+    },
+    take: 200,
+  });
+  const appUrl = deps.appUrl.replace(/\/$/, '');
+  let sent = 0;
+  let failed = 0;
+  let due = 0;
+  for (const action of candidates) {
+    const { event, delegate } = action.plan;
+    const startOn = isoDate(action.startOn)!;
+    if (isoDate(action.startNoticeFor) === startOn) continue;
+    const today = dateIn(at, event.timezone);
+    const graceStart = dateIn(
+      new Date(at.getTime() - START_NOTICE_GRACE_DAYS * 86_400_000),
+      event.timezone,
+    );
+    if (startOn > today || startOn < graceStart) continue;
+    if (startOn === today && hourIn(at, event.timezone) < START_NOTICE_HOUR) continue;
+    // The date is claimed first: whatever happens to the send, this start date is not emailed again.
+    const claimed = await prisma.transferPlanAction.updateMany({
+      where: {
+        id: action.id,
+        OR: [{ startNoticeFor: null }, { startNoticeFor: { not: action.startOn } }],
+      },
+      data: { startNoticeFor: action.startOn },
+    });
+    if (claimed.count === 0) continue;
+    due += 1;
+    const branding = brandingForEvent(deps.mailConfig, event);
+    const rendered = renderActionStart(
+      branding,
+      {
+        recipientName: delegate.name,
+        actionName: action.title.trim() || action.action.trim(),
+        firstStep: action.firstStep.trim() || undefined,
+        startOn: formatDay(action.startOn)!,
+        planUrl: `${appUrl}/account/events/${event.id}#transfer-plan`,
+      },
+      await emailCustomisationFor(prisma, event.id, 'action_start'),
+    );
+    try {
+      await deps.mailer.send({
+        to: delegate.email,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
+      });
+      await prisma.transferPlanReminderLog.create({
+        data: {
+          planId: action.plan.id,
+          actionId: action.id,
+          scheduledFor: at,
+          sentAt: at,
+          status: 'sent',
+          kind: 'start_notice',
+        },
+      });
+      sent += 1;
+    } catch (error) {
+      failed += 1;
+      await prisma.transferPlanReminderLog.create({
+        data: {
+          planId: action.plan.id,
+          actionId: action.id,
+          scheduledFor: at,
+          status: 'failed',
+          kind: 'start_notice',
+          error: error instanceof Error ? error.message.slice(0, 500) : 'send failed',
+        },
+      });
+    }
+  }
+  if (due) deps.logger.info({ due, sent, failed }, 'action start notices');
+  return { due, sent, failed };
 }
 
 /**

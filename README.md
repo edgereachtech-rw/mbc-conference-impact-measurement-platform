@@ -876,6 +876,16 @@ Every enabled assessment stage carries questions that delegates answer (decided 
   platform, so a delegate of one event could be told they were signing in to, or registered for,
   another. `loadEventBranding` and the `MAIL_EVENT_NAME` setting are gone. Emails about one event
   (welcome pack, reminders, follow-ups, feedback) keep that event's name.
+- Start dates that pass (2026-12-02): an action still "Not yet started" after its planned start
+  date (`startDatePassed` in packages/shared) is flagged on the delegate's plan with "Choose a new
+  date", and appears as a next step on their dashboard. The status itself is still recorded only in
+  the follow-ups (decision 2026-11-11). On the start day, from 09:00 in the event's timezone, the
+  reminder job sends one email (kind `action_start`, editable on the Emails tab) that asks for
+  nothing; `transfer_plan_action.start_notice_for` holds the date it was sent for, so a new date
+  gets its own email and a date already past when it was saved gets none. The organisers' Transfer
+  plans tab counts and filters these actions, and the Excel export has a "Start dates passed"
+  column. The tab itself is split into Plans, Measures and results, Follow-ups and Settings; a
+  plan's actions open one at a time.
 - The commitment's own reminder (2026-11-22): on an event with the checklist and commitment
   form, the reminder a delegate asked for is a "Commitment reminder" (email kind
   `commitment_reminder`, `renderCommitmentReminder`), not the Transfer Plan reminder: it names

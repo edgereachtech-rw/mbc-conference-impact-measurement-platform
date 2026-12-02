@@ -657,6 +657,8 @@ export const journeySchema = z.object({
       /** Actions with a reminder switched on (per action since 2026-11-11), and the earliest next one. */
       reminders: z.number().int(),
       nextReminderAt: z.string().nullable(),
+      /** Actions whose start date passed while still not started (2026-12-02). */
+      startPassed: z.number().int().optional(),
       updatedAt: z.string(),
     })
     .nullable(),

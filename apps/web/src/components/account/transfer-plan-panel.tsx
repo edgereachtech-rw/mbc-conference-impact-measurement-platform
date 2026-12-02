@@ -17,6 +17,7 @@ import {
   planOutcomeDescriptions,
   planOutcomeLabels,
   planTitleOf,
+  startDatePassed,
   reminderFrequencies,
   reminderFrequencyLabels,
   transferPlanStatusLabels,
@@ -1338,6 +1339,31 @@ function ActionCard({
           </button>
         </div>
       </div>
+
+      {saved && !disabled && startDatePassed(saved, dateIn(new Date(), timezone)) ? (
+        // The date only (2026-12-02): where the action stands is recorded in the follow-ups.
+        <div
+          role="note"
+          className="flex flex-wrap items-center gap-3 border-l-4 border-corp-accent bg-corp-accent-soft p-3 text-sm text-corp-ink"
+        >
+          <p className="min-w-0 flex-1">
+            Your planned start date, {formatDateShort(saved.startOn!)}, has passed and this action
+            is still not started. If it has moved, choose the new date and save your plan. Where the
+            action stands is asked in your follow-ups.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              const field = document.getElementById(`${id}-startOn`);
+              field?.scrollIntoView?.({ block: 'center' });
+              field?.focus();
+            }}
+            className={consoleButton({ variant: 'secondary', size: 'sm' })}
+          >
+            Choose a new date
+          </button>
+        </div>
+      ) : null}
 
       <section aria-label="Action identification" className="space-y-4">
         <h5 className="text-xs font-semibold tracking-[0.08em] text-corp-muted uppercase">

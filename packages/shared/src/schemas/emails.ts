@@ -14,6 +14,7 @@ export const emailKinds = [
   'follow_up_invitation',
   'follow_up_reminder',
   'transfer_plan_reminder',
+  'action_start',
   'commitment_reminder',
   'session_feedback',
   'impact_check',
@@ -59,6 +60,12 @@ export const emailKindInfo: Record<EmailKind, EmailKindInfo> = {
     description: 'The reminder a delegate asked for about one action of their plan.',
     placeholders: [...commonEmailPlaceholders, 'actionName', 'firstStep', 'targetDate'],
   },
+  action_start: {
+    label: 'Action start day',
+    description:
+      'Sent once on the day a delegate planned to start an action, when it is still not started. It asks for nothing.',
+    placeholders: [...commonEmailPlaceholders, 'actionName', 'firstStep', 'startDate'],
+  },
   commitment_reminder: {
     label: 'Commitment reminder',
     description:
@@ -95,6 +102,7 @@ export const emailPlaceholderLabels: Record<string, string> = {
   actionName: 'Planned action',
   firstStep: 'First step of the action',
   targetDate: 'Target date of the action',
+  startDate: 'Planned start date of the action',
   trainingName: 'The training the delegate named',
   commitment: 'What the delegate will do',
   dueDate: 'The commitment’s due date',
