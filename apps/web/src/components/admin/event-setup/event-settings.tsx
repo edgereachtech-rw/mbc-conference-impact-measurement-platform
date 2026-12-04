@@ -27,12 +27,14 @@ import { describeError } from '@/lib/imports';
 
 import { AssessmentConfig } from './assessment-config';
 import { DatePicker } from './date-picker';
+import { EventBrandingForm } from './event-branding-form';
 import { EventProfileForm } from './event-profile-form';
 import { PublishPanel } from './publish-panel';
 import { SessionsEditor } from './sessions-editor';
 
 type Tab =
   | 'profile'
+  | 'branding'
   | 'dates'
   | 'sessions'
   | 'assessments'
@@ -49,6 +51,7 @@ type Tab =
 
 const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
   { id: 'profile', label: 'Event profile' },
+  { id: 'branding', label: 'Branding and contact' },
   { id: 'dates', label: 'Event dates' },
   { id: 'sessions', label: 'Sessions and schedule' },
   { id: 'assessments', label: 'Assessment configuration' },
@@ -175,6 +178,7 @@ export function EventSettings({ initialEvent }: EventSettingsProps) {
               onSubmit={(profile) => void saveProfile(profile)}
             />
           ) : null}
+          {tab === 'branding' ? <EventBrandingForm event={event} /> : null}
           {tab === 'dates' ? (
             <div className="space-y-4">
               <DatePicker value={dates} onChange={setDates} locked={locked} disabled={readOnly} />

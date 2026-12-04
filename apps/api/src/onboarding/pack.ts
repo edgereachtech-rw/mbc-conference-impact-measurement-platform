@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 
 import { attendanceToken } from '../routes/attendance.js';
 import { brandingForEvent } from '../mail/branding.js';
+import { senderOf } from '../mail/sender.js';
 import type { MailConfig } from '../mail/config.js';
 import type { MailAttachment, MailMessage } from '../mail/mailer.js';
 import { renderOnboardingPack } from '../mail/templates/onboarding.js';
@@ -23,6 +24,8 @@ export interface PackEvent {
   timezone: string;
   location: string | null;
   eventType?: string | null;
+  organiser: string;
+  branding: unknown;
   dates: Array<{ id: string; date: Date }>;
 }
 
@@ -90,8 +93,9 @@ export async function buildOnboardingPack(
     dates.push({ label: dayLabel(eventDate.date, event.timezone), cid });
   }
 
+  const branding = brandingForEvent(deps.mailConfig, event);
   const rendered = renderOnboardingPack(
-    brandingForEvent(deps.mailConfig, event),
+    branding,
     {
       recipientName: delegate.name,
       eventDates: rangeLabel(event.startsOn, event.endsOn, event.timezone),
@@ -107,6 +111,7 @@ export async function buildOnboardingPack(
 
   return {
     to: delegate.email,
+    ...senderOf(branding),
     subject: rendered.subject,
     html: rendered.html,
     text: rendered.text,

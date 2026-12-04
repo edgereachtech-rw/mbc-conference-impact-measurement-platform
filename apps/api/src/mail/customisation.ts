@@ -11,7 +11,7 @@ import {
 } from '@mbc/shared';
 
 import type { PrismaClient } from '../db.js';
-import { brandingForEvent, PLATFORM_NAME } from './branding.js';
+import { brandingForEvent, organiserName, PLATFORM_NAME } from './branding.js';
 import type { MailConfig } from './config.js';
 import {
   renderFollowUpInvitation,
@@ -110,6 +110,8 @@ export interface SampleEvent {
   endsOn: Date;
   timezone: string;
   location: string | null;
+  organiser: string;
+  branding: unknown;
 }
 
 /**
@@ -144,7 +146,17 @@ export function renderSample(
     case 'invitation':
       // The platform's own invitation, naming this event (2026-11-23).
       return renderInvitation(
-        { ...branding, eventName: PLATFORM_NAME, eventFullName: undefined, footerLine: undefined },
+        {
+          ...branding,
+          eventName: PLATFORM_NAME,
+          eventFullName: undefined,
+          footerLine: undefined,
+          organiser: organiserName(),
+          logoUrl: undefined,
+          headerColor: undefined,
+          accentColor: undefined,
+          socialLinks: undefined,
+        },
         {
           recipientName,
           registeredFor: branding.eventFullName

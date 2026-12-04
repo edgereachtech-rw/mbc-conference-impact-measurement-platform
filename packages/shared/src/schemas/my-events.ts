@@ -4,6 +4,7 @@ import { eventTypes } from './events.js';
 import { transferPlanModes, transferPlanPositions } from './transfer-plans.js';
 
 import { participationModes } from './auth.js';
+import { resourceLinkSchema, socialLinkSchema } from './branding.js';
 
 /**
  * My Events (backlog E3-10, D7, Increment 1c). The list shows the events linked to the caller's
@@ -59,6 +60,16 @@ export const myEventSchema = z.object({
     /** What the checklist-and-commitment tab is called, from the event's template. */
     title: z.string().optional(),
   }),
+  /** The event's own contact, logo and links (2026-12-01); null contact means the platform's. */
+  branding: z
+    .object({
+      organiser: z.string(),
+      contactEmail: z.string().nullable(),
+      logoUrl: z.string().nullable(),
+      socialLinks: z.array(socialLinkSchema),
+      resourceLinks: z.array(resourceLinkSchema),
+    })
+    .optional(),
 });
 export type MyEvent = z.infer<typeof myEventSchema>;
 

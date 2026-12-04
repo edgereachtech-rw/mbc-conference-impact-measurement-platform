@@ -34,6 +34,15 @@ export interface EmailBranding {
   eventNoun?: string;
   /** Optional venue + dates line for the footer. */
   footerLine?: string;
+  /** The event's own sender and reply address (2026-12-01); absent means the platform's. */
+  from?: { name: string; address: string };
+  replyTo?: string;
+  /** The event's own logo (an https PNG or JPG), header band and button colour. */
+  logoUrl?: string;
+  headerColor?: string;
+  accentColor?: string;
+  /** The event's social pages, listed in the footer. */
+  socialLinks?: ReadonlyArray<{ label: string; url: string }>;
 }
 
 export interface EmailButton {
@@ -206,10 +215,13 @@ export function renderLayout(branding: EmailBranding, content: EmailContent): Re
 
   // The organiser logo on a white panel: the header is navy and the mark is dark ink. PNG,
   // because several email clients (Outlook among them) do not render WEBP.
-  const logoUrl = `${branding.appUrl.replace(/\/+$/, '')}/brand/mbryan-consulting-email.png`;
+  const logoUrl =
+    branding.logoUrl ?? `${branding.appUrl.replace(/\/+$/, '')}/brand/mbryan-consulting-email.png`;
+  assertAbsoluteUrl(logoUrl, 'branding.logoUrl');
+  const headerColour = branding.headerColor ?? colours.navy;
   const title = escapeHtml(content.title);
   const style = { ...DEFAULT_EMAIL_STYLE, ...(content.style ?? {}) };
-  const accent = style.accentColor ?? colours.red;
+  const accent = style.accentColor ?? branding.accentColor ?? colours.red;
   const textColour = style.textColor ?? colours.text;
   const headingColour = style.headingColor ?? colours.navy;
   const fontSize = style.fontSize === 'large' ? 18 : 16;
@@ -245,6 +257,16 @@ export function renderLayout(branding: EmailBranding, content: EmailContent): Re
 <p style="margin:0 0 20px;font-family:${fontStack};font-size:13px;line-height:20px;color:${colours.muted};word-break:break-all;" class="muted-text">If the button does not work, copy this link into your browser:<br><a href="${escapeHtml(content.button.url)}" style="color:${colours.navy};" class="link">${escapeHtml(content.button.url)}</a></p>`
     : '';
 
+  const social = branding.socialLinks ?? [];
+  const socialHtml = social.length
+    ? `<p class="footer-text" style="margin:8px 0 0;font-family:${fontStack};font-size:13px;line-height:20px;color:${colours.darkText};">${social
+        .map(
+          (l) =>
+            `<a href="${escapeHtml(l.url)}" style="color:${colours.amber};text-decoration:underline;">${escapeHtml(l.label)}</a>`,
+        )
+        .join(' &middot; ')}</p>`
+    : '';
+
   const html = `<!DOCTYPE html>
 <html lang="en" xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -278,8 +300,8 @@ export function renderLayout(branding: EmailBranding, content: EmailContent): Re
       <td align="center" style="padding:24px 12px;">
         <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" class="container" style="width:600px;max-width:100%;">
           <tr>
-            <td bgcolor="${colours.navy}" style="background-color:${colours.navy};padding:20px 24px;border-radius:16px 16px 0 0;" align="left">
-              <img src="${escapeHtml(logoUrl)}" width="150" height="108" alt="${escapeHtml(branding.organiser)}" style="display:block;width:150px;height:auto;border:0;">
+            <td bgcolor="${headerColour}" style="background-color:${headerColour};padding:20px 24px;border-radius:16px 16px 0 0;" align="left">
+              <img src="${escapeHtml(logoUrl)}" width="150"${branding.logoUrl ? '' : ' height="108"'} alt="${escapeHtml(branding.organiser)}" style="display:block;width:150px;height:auto;border:0;">
             </td>
           </tr>
           <tr>
@@ -295,7 +317,7 @@ export function renderLayout(branding: EmailBranding, content: EmailContent): Re
             <td bgcolor="${colours.navyDeep}" style="background-color:${colours.navyDeep};padding:20px 32px;border-radius:0 0 16px 16px;" align="left">
               <p class="footer-text" style="margin:0 0 6px;font-family:${headingStack};font-size:12px;line-height:18px;letter-spacing:1.5px;text-transform:uppercase;color:${colours.darkMuted};">${escapeHtml(branding.eventName)}${branding.eventFullName ? ` &middot; ${escapeHtml(branding.eventFullName)}` : ''}</p>
               <p class="footer-text" style="margin:0;font-family:${fontStack};font-size:13px;line-height:20px;color:${colours.darkText};">Questions? Write to <a href="mailto:${escapeHtml(branding.contactEmail)}" style="color:${colours.amber};text-decoration:underline;">${escapeHtml(branding.contactEmail)}</a></p>
-              
+              ${socialHtml}
             </td>
           </tr>
         </table>
@@ -334,6 +356,7 @@ export function renderLayout(branding: EmailBranding, content: EmailContent): Re
   );
   if (branding.footerLine) textLines.push(branding.footerLine);
   textLines.push(`Questions? Write to ${branding.contactEmail}`);
+  for (const l of social) textLines.push(`${l.label}: ${l.url}`);
   textLines.push(`Sent by ${branding.organiser} to the email address you registered with.`);
 
   return { subject: content.subject, html, text: textLines.join('\n') + '\n' };

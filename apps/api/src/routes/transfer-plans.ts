@@ -64,11 +64,12 @@ import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
 import { isDocumentFormat, planDocument, sendDocument } from '../export/submissions.js';
 import { csvCell } from '../imports/service.js';
-import { organiserName } from '../mail/branding.js';
+import { organiserOfEvent } from '../mail/branding.js';
 import { figureStatusesOf } from '../lib/eligible.js';
 import { HttpError } from '../lib/errors.js';
 import type { Logger } from '../lib/logger.js';
 import { brandingForEvent } from '../mail/branding.js';
+import { senderOf } from '../mail/sender.js';
 import type { MailConfig } from '../mail/config.js';
 import type { Mailer } from '../mail/mailer.js';
 import { renderTransferPlanCompleted } from '../mail/templates/index.js';
@@ -538,6 +539,8 @@ export function transferPlanRouter({
           endsOn: true,
           timezone: true,
           location: true,
+          organiser: true,
+          branding: true,
         },
       }),
       prisma().userAccount.findMany({
@@ -559,6 +562,7 @@ export function transferPlanRouter({
       try {
         await mailer().send({
           to: admin.email,
+          ...senderOf(branding),
           subject: rendered.subject,
           html: rendered.html,
           text: rendered.text,
@@ -1505,7 +1509,7 @@ export function transferPlanRouter({
       }),
     ]);
     const { blocks, meta } = planDocument({
-      organiser: organiserName(),
+      organiser: await organiserOfEvent(prisma(), event.id),
       batch: scope?.name ?? null,
       batchOrder: scope
         ? undefined

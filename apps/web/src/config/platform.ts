@@ -1,7 +1,7 @@
 /**
  * platform profile configuration.
  *
- * Interim: this file holds the ITTEC 2026 facts the shell needs (names, dates, venue, links).
+ * Interim: this file holds the ITTEC 2026 facts the shell needs (names, links).
  * In increment E1 (conference setup) these move to the `events` table and this file goes away.
  * Nothing here should be imported by scoring, status or question logic.
  */
@@ -23,16 +23,6 @@ export interface PlatformConfig {
   fullName: string;
   /** Conference theme as published on the website. */
 
-  venue: {
-    name: string;
-    area: string;
-    city: string;
-    country: string;
-    /** Single-line form used in the footer. */
-    display: string;
-    mapUrl: string;
-  };
-
   company: { name: string; url: string };
   contactEmail: string;
   social: SocialLink[];
@@ -44,14 +34,6 @@ export const platform: PlatformConfig = {
   timezone: 'Africa/Lagos',
   fullName: 'MBC Impact Intelligence Platform',
 
-  venue: {
-    name: 'Lekki Atlantic Layout',
-    area: 'Lekki-Epe Expressway',
-    city: 'Lagos',
-    country: 'Nigeria',
-    display: 'Lekki Atlantic Layout, Lekki-Epe Expressway, Lagos, Nigeria',
-    mapUrl: 'https://maps.app.goo.gl/HUMV2msKMtDsB6dk9',
-  },
   company: { name: 'M.Bryan Consulting LTD', url: 'https://mbryanconsultinggroup.com/' },
   contactEmail: 'support@mbryanconsultinggroup.com',
   social: [

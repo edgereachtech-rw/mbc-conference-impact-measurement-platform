@@ -21,6 +21,7 @@ import { HttpError } from '../lib/errors.js';
 import { delegateSearchFilter, displayOrganisation } from '../lib/organisation.js';
 import type { Logger } from '../lib/logger.js';
 import { brandingForEvent } from '../mail/branding.js';
+import { senderOf } from '../mail/sender.js';
 import type { MailConfig } from '../mail/config.js';
 import type { Mailer } from '../mail/mailer.js';
 import { renderAdminMessage } from '../mail/templates/index.js';
@@ -76,6 +77,8 @@ export function messageRouter({
         endsOn: true,
         timezone: true,
         location: true,
+        organiser: true,
+        branding: true,
       },
     });
     if (!event) throw new HttpError(404, 'not_found', 'Event not found.');
@@ -241,6 +244,7 @@ export function messageRouter({
         try {
           const result = await mailer().send({
             to: delegate.email,
+            ...senderOf(branding),
             subject: rendered.subject,
             html: rendered.html,
             text: rendered.text,

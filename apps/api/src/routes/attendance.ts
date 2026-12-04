@@ -39,7 +39,7 @@ import {
   whenIn,
 } from '../export/submissions.js';
 import { isTableFormat, sendTable } from '../export/tables.js';
-import { organiserName } from '../mail/branding.js';
+import { organiserOfEvent } from '../mail/branding.js';
 import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
 import { figureStatuses, type FigureStatuses } from '../lib/eligible.js';
@@ -613,6 +613,7 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
           rows,
         },
         `${detail.name}${scope ? ` ${scope.name}` : ''} attendance`,
+        await organiserOfEvent(prisma(), event.id),
         summaryRows.length ? [{ name: 'In person and online', rows: summaryRows }] : [],
       );
       return;
@@ -649,7 +650,7 @@ export function attendanceRouter({ prisma, config, middleware, now }: Deps): Rou
         .map((r) => r.delegateId),
     );
     const { blocks, meta } = tableDocument({
-      organiser: organiserName(),
+      organiser: await organiserOfEvent(prisma(), event.id),
       batch: scope?.name ?? null,
       eventName: detail.name,
       timezone: detail.timezone,

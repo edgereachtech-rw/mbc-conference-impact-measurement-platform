@@ -222,7 +222,7 @@ export function MessageComposer({
                   autoFocus
                   disabled={busy}
                   onChange={(e) => setSubject(e.target.value)}
-                  placeholder="e.g. {{firstName}}, your ITTEC pre-conference check-in"
+                  placeholder="e.g. {{firstName}}, your pre-event check-in"
                   className="h-11 w-full min-w-0 rounded-none border border-corp-line bg-white px-3 text-base md:text-sm"
                 />
               </div>

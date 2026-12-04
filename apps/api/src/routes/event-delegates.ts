@@ -18,7 +18,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { normaliseNameKey } from '../imports/normalise.js';
 import { isDocumentFormat, sendDocument, tableDocument } from '../export/submissions.js';
 import { isTableFormat, sendTable } from '../export/tables.js';
-import { organiserName } from '../mail/branding.js';
+import { organiserOfEvent } from '../mail/branding.js';
 import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
 import { normaliseEmail } from '../lib/email.js';
@@ -212,6 +212,7 @@ export function eventDelegateRouter({ prisma, middleware }: Deps): Router {
             ]),
           },
           `${event.name}${scope ? ` ${scope.name}` : ''} delegates`,
+          await organiserOfEvent(prisma(), event.id),
         );
         return;
       }
@@ -226,7 +227,7 @@ export function eventDelegateRouter({ prisma, middleware }: Deps): Router {
             ].filter((g) => g.list.length > 0)
           : [{ heading: undefined, list: delegates }];
       const { blocks, meta } = tableDocument({
-        organiser: organiserName(),
+        organiser: await organiserOfEvent(prisma(), event.id),
         batch: scope?.name ?? null,
         eventName: event.name,
         timezone: event.timezone,

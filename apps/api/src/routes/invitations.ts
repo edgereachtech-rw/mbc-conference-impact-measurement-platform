@@ -9,7 +9,7 @@ import type { PrismaClient } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { HttpError } from '../lib/errors.js';
 import type { Logger } from '../lib/logger.js';
-import { genericBranding } from '../mail/branding.js';
+import { contactOf, genericBranding } from '../mail/branding.js';
 import type { MailConfig } from '../mail/config.js';
 import type { Mailer } from '../mail/mailer.js';
 import { renderInvitation } from '../mail/templates/index.js';
@@ -86,6 +86,7 @@ export function invitationRouter({
           startsOn: true,
           endsOn: true,
           location: true,
+          branding: true,
           eventType: true,
         },
       });
@@ -122,6 +123,8 @@ export function invitationRouter({
       // The platform's own invitation, naming the delegate's own event (2026-11-23).
       const branding = {
         ...genericBranding(mailConfig()),
+        // Questions about the registration go to this event's own contact (2026-12-01).
+        ...contactOf(mailConfig(), event),
         eventNoun: eventNounOf(event.eventType),
       };
       const eventSummary = `${event.startsOn.toISOString().slice(0, 10)} to ${event.endsOn.toISOString().slice(0, 10)}${event.location ? `, ${event.location}` : ''}`;
@@ -156,6 +159,7 @@ export function invitationRouter({
         try {
           await mailer().send({
             to: delegate.email,
+            replyTo: branding.replyTo,
             subject: rendered.subject,
             html: rendered.html,
             text: rendered.text,

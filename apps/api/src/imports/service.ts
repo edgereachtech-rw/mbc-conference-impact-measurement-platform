@@ -16,7 +16,7 @@ import { MEDIA_TYPES, toXlsx } from '../export/xlsx.js';
 import { importFeatureState } from '../identity/report.js';
 import { audit } from '../lib/audit.js';
 import { normaliseEmail } from '../lib/email.js';
-import { organiserName } from '../mail/branding.js';
+import { organiserOfEvent } from '../mail/branding.js';
 import { HttpError } from '../lib/errors.js';
 import type { Logger } from '../lib/logger.js';
 import { captureException } from '../lib/sentry.js';
@@ -727,7 +727,7 @@ export class ImportService {
         contentType: MEDIA_TYPES.xlsx,
         body: await toXlsx([{ name: 'Rows', header: columns, rows: cells }], {
           title: `Import ${runId} report`,
-          organiser: organiserName(),
+          organiser: await organiserOfEvent(this.prisma, run.eventId),
         }),
       };
     }

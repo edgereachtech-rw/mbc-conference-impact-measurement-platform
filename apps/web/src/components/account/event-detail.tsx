@@ -6,12 +6,14 @@ import {
   type MyAssessment,
   type MyEvent,
   type MyReflection,
+  socialNetworkLabels,
   stageTitleOf,
 } from '@mbc/shared';
 
 import { useEffect } from 'react';
 
 import { StatusPill } from '@/components/admin/page-header';
+import { SocialIcon } from '@/components/brand/social-icon';
 import { consoleButton, StatePanel } from '@/components/console/page';
 import { TabStrip, useTabState } from '@/components/console/tabs';
 import { EventWordingProvider } from '@/lib/event-wording';
@@ -282,7 +284,15 @@ export function EventDetail({ event, contactEmail }: { event: MyEvent; contactEm
   );
 }
 
-function Overview({ event, contactEmail }: { event: MyEvent; contactEmail: string }) {
+function Overview({
+  event,
+  contactEmail: platformContact,
+}: {
+  event: MyEvent;
+  contactEmail: string;
+}) {
+  // The event's own contact, logo and links (2026-12-01); the platform's contact stands in.
+  const contactEmail = event.branding?.contactEmail ?? platformContact;
   const r = event.registration;
   const attendanceTone =
     event.attendance.status === 'attended' || event.attendance.status === 'partial'
@@ -296,6 +306,16 @@ function Overview({ event, contactEmail }: { event: MyEvent; contactEmail: strin
           pre-conference assessment, before the conference) is what they came to do. */}
       {/* The "I will attend" card and its download left this page on 2026-11-07; the card still
           travels in the welcome pack email. */}
+      {event.branding?.logoUrl ? (
+        // The organisers' image, at an address they chose: not one next/image can optimise.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={event.branding.logoUrl}
+          alt={event.branding.organiser}
+          referrerPolicy="no-referrer"
+          className="max-h-20 max-w-[200px] object-contain"
+        />
+      ) : null}
       {event.period === 'upcoming' ? <JourneyStrip event={event} /> : null}
 
       <section aria-labelledby="event-facts-title" className="space-y-3">
@@ -380,7 +400,48 @@ function Overview({ event, contactEmail }: { event: MyEvent; contactEmail: strin
           ; the organisers correct registrations and every change is recorded.
         </p>
       </section>
+
+      <EventLinks branding={event.branding} />
     </>
+  );
+}
+
+/** The event's resources and social pages, as its organisers set them (2026-12-01). */
+function EventLinks({ branding }: { branding: MyEvent['branding'] }) {
+  if (!branding || branding.resourceLinks.length + branding.socialLinks.length === 0) return null;
+  const item =
+    'inline-flex min-h-tap items-center gap-2 text-sm font-semibold break-words text-corp-green-text underline';
+  return (
+    <section aria-labelledby="event-links-title" className="space-y-3">
+      <h2 id="event-links-title" className="font-corporate text-h3 text-corp-ink">
+        Resources and links
+      </h2>
+      <div className="space-y-2 rounded-none border border-corp-line bg-white p-4 md:p-5">
+        {branding.resourceLinks.length ? (
+          <ul className="grid gap-1 sm:grid-cols-2">
+            {branding.resourceLinks.map((l) => (
+              <li key={`${l.label} ${l.url}`} className="min-w-0">
+                <a href={l.url} target="_blank" rel="noopener noreferrer" className={item}>
+                  {l.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {branding.socialLinks.length ? (
+          <ul className="flex flex-wrap gap-x-5">
+            {branding.socialLinks.map((l) => (
+              <li key={l.network}>
+                <a href={l.url} target="_blank" rel="noopener noreferrer" className={item}>
+                  <SocialIcon network={l.network} className="size-4" />
+                  {socialNetworkLabels[l.network]}
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </section>
   );
 }
 

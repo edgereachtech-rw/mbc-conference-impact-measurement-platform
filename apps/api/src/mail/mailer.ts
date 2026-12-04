@@ -4,6 +4,8 @@ export interface MailMessage {
   subject: string;
   html: string;
   text: string;
+  /** The sender; defaults to the `from` of the mail config. */
+  from?: { name: string; address: string };
   /** Reply-To address; defaults to the contact address of the mail config. */
   replyTo?: string;
   /** Extra headers, e.g. List-Unsubscribe for reminders. Never put personal data in header names. */

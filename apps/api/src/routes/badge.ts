@@ -1,3 +1,4 @@
+import { parseEventBranding } from '@mbc/shared';
 import { Router, type Response } from 'express';
 
 import type { AuthConfig } from '../auth/config.js';
@@ -7,7 +8,7 @@ import { renderBadgeSvg } from '../badge/render.js';
 import type { PrismaClient } from '../db.js';
 import { HttpError } from '../lib/errors.js';
 import type { Logger } from '../lib/logger.js';
-import { organiserName } from '../mail/branding.js';
+import { organiserOf } from '../mail/branding.js';
 
 interface Deps {
   prisma: () => PrismaClient;
@@ -66,6 +67,8 @@ export function badgeRouter({ prisma, config, middleware, logger }: Deps): Route
             timezone: true,
             location: true,
             imageUrl: true,
+            organiser: true,
+            branding: true,
             status: true,
           },
         },
@@ -86,8 +89,10 @@ export function badgeRouter({ prisma, config, middleware, logger }: Deps): Route
       venueLine: event.location ?? undefined,
       delegateName: delegate.name,
       sponsor: delegate.nominatingOrganisation ?? undefined,
-      organiser: organiserName(),
-      logoDataUri: (await logoDataUri(event.imageUrl, logger)) ?? undefined,
+      organiser: organiserOf(event),
+      logoDataUri:
+        (await logoDataUri(parseEventBranding(event.branding).logoUrl ?? event.imageUrl, logger)) ??
+        undefined,
     });
     res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
     // The card carries the delegate's name: never cached by a proxy, only by their own browser.

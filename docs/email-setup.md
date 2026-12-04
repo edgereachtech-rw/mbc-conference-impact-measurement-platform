@@ -15,6 +15,7 @@ delivery test. Reminders follow in E10. All of them go through one relay configu
 | Sending domain       | A dedicated subdomain of the organiser's domain, e.g. `mail.mbryanconsultinggroup.com`, so the platform's reputation never affects normal company mail |
 | `MAIL_FROM`          | `ITTEC 2026 <conference@mail.mbryanconsultinggroup.com>` (display name + address on the sending domain) |
 | `MAIL_CONTACT_EMAIL` | `conference@mbryanconsultinggroup.com`: Reply-To and the footer address delegates can actually write to |
+| `MAIL_ALLOWED_SENDERS` | Optional: other addresses an event may send from (its Branding and contact tab), separated by commas. Each must be on a domain verified with the relay provider |
 | Envelope / bounce    | Set by the relay provider (its own bounce domain) and must be aligned with the sending domain for DMARC |
 
 The reply address does not need to be on the sending subdomain, but the From address does.

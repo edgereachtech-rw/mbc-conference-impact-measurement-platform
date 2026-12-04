@@ -28,7 +28,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { MEDIA_TYPES, toXlsx } from '../export/xlsx.js';
 import { feedbackDocument, isDocumentFormat, sendDocument } from '../export/submissions.js';
 import { csvCell } from '../imports/service.js';
-import { organiserName } from '../mail/branding.js';
+import { organiserOfEvent } from '../mail/branding.js';
 import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
 import { figureStatuses, type FigureStatuses } from '../lib/eligible.js';
@@ -680,7 +680,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
         res.send(
           await toXlsx([{ name: 'Session feedback', rows: lines }], {
             title: `${d.session.title} feedback`,
-            organiser: organiserName(),
+            organiser: await organiserOfEvent(prisma(), event.id),
           }),
         );
         return;
@@ -773,7 +773,7 @@ export function feedbackRouter({ prisma, config, middleware, now }: Deps): Route
       );
     }
     const { blocks, meta } = feedbackDocument({
-      organiser: organiserName(),
+      organiser: await organiserOfEvent(prisma(), event.id),
       batch: scope?.name ?? null,
       eventName: detail.name,
       timezone: event.timezone,

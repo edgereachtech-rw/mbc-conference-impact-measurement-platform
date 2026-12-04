@@ -68,7 +68,7 @@ import { Prisma } from '../generated/prisma/client.js';
 import { MEDIA_TYPES, toXlsx } from '../export/xlsx.js';
 import { assessmentDocument, isDocumentFormat, sendDocument } from '../export/submissions.js';
 import { csvCell } from '../imports/service.js';
-import { organiserName } from '../mail/branding.js';
+import { organiserOfEvent } from '../mail/branding.js';
 import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
 import { figureStatuses } from '../lib/eligible.js';
@@ -738,7 +738,7 @@ export function assessmentRouter({
     );
     const { blocks, meta } = assessmentDocument({
       aiSummary: await aiSummaryOf(stage.id, scope),
-      organiser: organiserName(),
+      organiser: await organiserOfEvent(prisma(), stage.eventId),
       batch: scope?.name ?? null,
       batchOrder: scope
         ? undefined
@@ -1862,7 +1862,10 @@ export function assessmentRouter({
             { name: 'Responses', header, rows },
             ...(written ? [{ name: 'Summary', rows: aiSummaryRows(written) }] : []),
           ],
-          { title: `${stage.stage} responses`, organiser: organiserName() },
+          {
+            title: `${stage.stage} responses`,
+            organiser: await organiserOfEvent(prisma(), stage.eventId),
+          },
         ),
       );
       return;

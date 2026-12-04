@@ -24,7 +24,7 @@ import { parseBlocks } from '../export/blocks.js';
 import { toDocx } from '../export/docx.js';
 import { toPdf } from '../export/pdf.js';
 import { MEDIA_TYPES, toXlsx, type DownloadFormat } from '../export/xlsx.js';
-import { organiserName } from '../mail/branding.js';
+import { organiserOfEvent } from '../mail/branding.js';
 import { redactForAudience } from '../reports/audience.js';
 import { buildReport, organisationsOf } from '../reports/build.js';
 import { renderCsv, renderMarkdown, reportSheets } from '../reports/render.js';
@@ -306,7 +306,7 @@ export function reportRouter({ prisma, middleware, now }: Deps): Router {
     // PDF and Word are laid out from the same Markdown an admin reads, so no format can drift.
     const documentMeta = {
       title: `${report.event.name} Report`,
-      organiser: organiserName(),
+      organiser: await organiserOfEvent(prisma(), event.id),
       subtitle: `${report.event.name} · ${report.generatedAt}`,
     };
     const body =

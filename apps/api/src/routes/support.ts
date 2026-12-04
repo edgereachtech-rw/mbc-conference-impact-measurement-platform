@@ -24,7 +24,7 @@ import {
   sendDocument,
   whenIn,
 } from '../export/submissions.js';
-import { organiserName } from '../mail/branding.js';
+import { organiserOfEvent } from '../mail/branding.js';
 import { audit } from '../lib/audit.js';
 import { batchScopeOf, inBatch } from '../lib/batch-scope.js';
 import { figureStatusesOf } from '../lib/eligible.js';
@@ -219,7 +219,7 @@ export function supportRouter({ prisma, config, middleware, now }: Deps): Router
     };
     const open = rows.filter((r) => r.status === 'open').length;
     const { blocks, meta } = responsesDocument({
-      organiser: organiserName(),
+      organiser: await organiserOfEvent(prisma(), event.id),
       batch: scope?.name ?? null,
       eventName: detail.name,
       timezone: detail.timezone,

@@ -1,7 +1,6 @@
 import type { Response } from 'express';
 
 import { csvCell } from '../imports/service.js';
-import { organiserName } from '../mail/branding.js';
 import { fileNameOf } from './submissions.js';
 import { MEDIA_TYPES, toXlsx, type Sheet } from './xlsx.js';
 
@@ -20,13 +19,14 @@ export async function sendTable(
   format: TableFormat,
   table: Sheet & { header: readonly string[] },
   name: string,
+  organiser: string,
   extra: readonly Sheet[] = [],
 ) {
   res.setHeader('Content-Type', MEDIA_TYPES[format]);
   res.setHeader('Content-Disposition', `attachment; filename="${fileNameOf(name)}.${format}"`);
   res.setHeader('Cache-Control', 'no-store');
   if (format === 'xlsx') {
-    res.send(await toXlsx([table, ...extra], { title: name, organiser: organiserName() }));
+    res.send(await toXlsx([table, ...extra], { title: name, organiser }));
     return;
   }
   const lines = [table.header, ...table.rows].map((row) =>

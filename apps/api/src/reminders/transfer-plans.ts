@@ -15,6 +15,7 @@ import type { PgBoss } from 'pg-boss';
 import type { PrismaClient } from '../db.js';
 import type { Logger } from '../lib/logger.js';
 import { brandingForEvent } from '../mail/branding.js';
+import { senderOf } from '../mail/sender.js';
 import type { MailConfig } from '../mail/config.js';
 import type { Mailer } from '../mail/mailer.js';
 import {
@@ -95,6 +96,8 @@ export async function sendDueTransferPlanReminders(deps: ReminderDeps) {
               endsOn: true,
               timezone: true,
               location: true,
+              organiser: true,
+              branding: true,
               transferPlanMode: true,
               transferPlanTemplate: true,
             },
@@ -166,6 +169,7 @@ export async function sendDueTransferPlanReminders(deps: ReminderDeps) {
     try {
       await deps.mailer.send({
         to: delegate.email,
+        ...senderOf(branding),
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,
@@ -260,6 +264,8 @@ async function sendDueStartNotices(deps: ReminderDeps, at: Date) {
               endsOn: true,
               timezone: true,
               location: true,
+              organiser: true,
+              branding: true,
             },
           },
           delegate: { select: { name: true, email: true } },
@@ -308,6 +314,7 @@ async function sendDueStartNotices(deps: ReminderDeps, at: Date) {
     try {
       await deps.mailer.send({
         to: delegate.email,
+        ...senderOf(branding),
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,
@@ -370,6 +377,8 @@ async function sendDueImpactChecks(deps: ReminderDeps, at: Date) {
               endsOn: true,
               timezone: true,
               location: true,
+              organiser: true,
+              branding: true,
             },
           },
           delegate: { select: { name: true, email: true } },
@@ -408,6 +417,7 @@ async function sendDueImpactChecks(deps: ReminderDeps, at: Date) {
     try {
       await deps.mailer.send({
         to: plan.delegate.email,
+        ...senderOf(branding),
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,

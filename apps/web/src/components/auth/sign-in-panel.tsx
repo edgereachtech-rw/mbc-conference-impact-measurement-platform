@@ -90,9 +90,9 @@ export function SignInPanel({ safeNext, initialEmail, invite }: SignInState & { 
             The true value of learning is what changes afterwards.
           </h2>
           <p className="mt-3 max-w-lg text-sm leading-relaxed text-white/85 md:text-base lg:text-sm xl:text-base">
-            Whether you are attending the ITTEC Conference, a training programme, a webinar, or a
-            workshop, use this platform to set clear goals, plan how you will apply what you learn,
-            and track what changes in your work.
+            Whether you are attending a conference, a training programme, a webinar, or a workshop,
+            use this platform to set clear goals, plan how you will apply what you learn, and track
+            what changes in your work.
           </p>
           {/* Hidden below `lg`: with it, the band pushed the form off a 360px screen, and the
               form is the only thing a delegate came here to do. */}

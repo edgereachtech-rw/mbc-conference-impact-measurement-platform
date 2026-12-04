@@ -1,6 +1,7 @@
 import {
   DEFAULT_CHECKLIST_TEMPLATE,
   overallAttendance,
+  parseEventBranding,
   transferPlanVisible,
   type ChecklistTemplate,
   type MyEvent,
@@ -11,6 +12,7 @@ import type { AuthConfig } from '../auth/config.js';
 import { principalOf, type createAuthMiddleware } from '../auth/middleware.js';
 import type { PrismaClient } from '../db.js';
 import { HttpError } from '../lib/errors.js';
+import { organiserOf } from '../mail/branding.js';
 
 interface Deps {
   prisma: () => PrismaClient;
@@ -49,7 +51,21 @@ const EVENT_SELECT = {
   transferPlanMode: true,
   transferPlanPosition: true,
   transferPlanTemplate: true,
+  organiser: true,
+  branding: true,
 } as const;
+
+/** What a delegate sees of the event's branding; never its sender or reply settings. */
+function brandingOf(event: { organiser: string; branding: unknown }): MyEvent['branding'] {
+  const own = parseEventBranding(event.branding);
+  return {
+    organiser: organiserOf(event),
+    contactEmail: own.contactEmail,
+    logoUrl: own.logoUrl,
+    socialLinks: own.socialLinks,
+    resourceLinks: own.resourceLinks,
+  };
+}
 
 function isoDate(value: Date): string {
   return value.toISOString().slice(0, 10);
@@ -130,6 +146,7 @@ export function meEventsRouter({ prisma, config, middleware, now }: Deps): Route
               DEFAULT_CHECKLIST_TEMPLATE.title)
             : undefined,
       },
+      branding: brandingOf(r.event),
       location: r.event.location,
       format: r.event.format,
       eventType: r.event.eventType,

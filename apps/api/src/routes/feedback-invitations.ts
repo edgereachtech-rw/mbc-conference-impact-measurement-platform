@@ -11,6 +11,7 @@ import { HttpError } from '../lib/errors.js';
 import type { Logger } from '../lib/logger.js';
 import { validate } from '../lib/validate.js';
 import { brandingForEvent } from '../mail/branding.js';
+import { senderOf } from '../mail/sender.js';
 import type { MailConfig } from '../mail/config.js';
 import type { Mailer } from '../mail/mailer.js';
 import { renderSessionFeedback } from '../mail/templates/index.js';
@@ -84,6 +85,8 @@ export function feedbackInvitationRouter({
             endsOn: true,
             timezone: true,
             location: true,
+            organiser: true,
+            branding: true,
             eventType: true,
           },
         },
@@ -225,6 +228,7 @@ export function feedbackInvitationRouter({
         try {
           await transport.send({
             to: delegate.email,
+            ...senderOf(branding),
             subject: rendered.subject,
             html: rendered.html,
             text: rendered.text,

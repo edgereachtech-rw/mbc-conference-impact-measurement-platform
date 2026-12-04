@@ -26,6 +26,7 @@ import { onboardingRouter } from './onboarding.js';
 import { eventEmailsRouter } from './event-emails.js';
 import { eventBatchesRouter } from './event-batches.js';
 import { consentRouter } from './consent.js';
+import { eventBrandingRouter } from './event-branding.js';
 import { eventSetupRouter } from './event-setup.js';
 import { exportsRouter } from './exports.js';
 import { followUpRouter } from './follow-ups.js';
@@ -146,6 +147,7 @@ export function apiRouter(deps: ApiDeps): Router {
     }),
   );
   router.use(eventBatchesRouter({ prisma: deps.prisma, middleware }));
+  router.use(eventBrandingRouter({ prisma: deps.prisma, mailConfig: deps.mailConfig, middleware }));
   router.use(eventEmailsRouter({ prisma: deps.prisma, mailConfig: deps.mailConfig, middleware }));
   router.use(
     badgeRouter({ prisma: deps.prisma, config: deps.config, middleware, logger: deps.logger }),

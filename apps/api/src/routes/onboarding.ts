@@ -68,6 +68,8 @@ export function onboardingRouter({
         endsOn: true,
         timezone: true,
         location: true,
+        organiser: true,
+        branding: true,
         eventType: true,
         dates: { orderBy: { date: 'asc' }, select: { id: true, date: true } },
       },

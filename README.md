@@ -886,6 +886,17 @@ Every enabled assessment stage carries questions that delegates answer (decided 
   plans tab counts and filters these actions, and the Excel export has a "Start dates passed"
   column. The tab itself is split into Plans, Measures and results, Follow-ups and Settings; a
   plan's actions open one at a time.
+- Branding and contact per event (2026-12-01): the event's "Branding and contact" tab sets its
+  contact and reply addresses, sender name and address, logo (a link to an https PNG or JPG; the
+  platform stores no files), email header and button colours, social pages and resource links.
+  They are one JSON column, `event.branding` (`eventBrandingSchema` in packages/shared), served and
+  saved by `GET`/`PUT /events/:eventId/branding` (admins; every save is audited). A blank field
+  keeps the platform's setting. A sender address must be `MAIL_FROM`'s or one listed in
+  `MAIL_ALLOWED_SENDERS`; one later taken off that list is not used. Delegates see the contact,
+  logo and links on the event page (`MyEvent.branding`), never the sender settings. The sign-in
+  email stays the platform's entirely; the account invitation keeps the platform's name and look
+  but answers to the event's contact. The organiser named in emails, attendance cards and downloads
+  is the event's own (`organiserOf`); `MAIL_ORGANISER_NAME` stands in where it has none.
 - The commitment's own reminder (2026-11-22): on an event with the checklist and commitment
   form, the reminder a delegate asked for is a "Commitment reminder" (email kind
   `commitment_reminder`, `renderCommitmentReminder`), not the Transfer Plan reminder: it names

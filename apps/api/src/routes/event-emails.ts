@@ -61,6 +61,8 @@ export function eventEmailsRouter({ prisma, mailConfig, middleware }: Deps): Rou
         endsOn: true,
         timezone: true,
         location: true,
+        organiser: true,
+        branding: true,
       },
     });
     if (!event) throw new HttpError(404, 'not_found', 'Event not found.');

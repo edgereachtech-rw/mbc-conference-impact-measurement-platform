@@ -553,6 +553,9 @@ model Event {
   website                String?
   imageUrl               String?                @map("image_url")
   additionalInfo         String?                @map("additional_info")
+  /// The event's own branding and contact details (2026-12-01, EventBranding); null keeps the
+  /// platform's settings.
+  branding               Json?
   createdAt              DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt              DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
 

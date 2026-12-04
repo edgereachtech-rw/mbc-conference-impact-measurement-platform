@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import { mailConfigFromEnv } from './config.js';
 import { MemoryMailer } from './mailer.js';
+import { approvedSenders } from './sender.js';
 import {
   type EmailBranding,
   renderInvitation,
@@ -131,6 +133,19 @@ describe('email templates', () => {
     expect(html).toContain(`>${branding.contactEmail}</a>`);
     expect(text).toContain(`Questions? Write to ${branding.contactEmail}`);
     expect(html + text).not.toContain('support@');
+  });
+
+  it('reads the approved senders from the environment (2026-12-01)', () => {
+    const env = { MAIL_TRANSPORT: 'memory', MAIL_FROM: 'A <a@example.com>' };
+    expect(mailConfigFromEnv(env).allowedSenders).toEqual([]);
+    const config = mailConfigFromEnv({
+      ...env,
+      MAIL_ALLOWED_SENDERS: 'B@example.com, a@example.com,',
+    });
+    expect(approvedSenders(config)).toEqual(['a@example.com', 'b@example.com']);
+    expect(() => mailConfigFromEnv({ ...env, MAIL_ALLOWED_SENDERS: 'nope' })).toThrow(
+      'MAIL_ALLOWED_SENDERS',
+    );
   });
 
   it('formats expiry windows for humans', () => {
